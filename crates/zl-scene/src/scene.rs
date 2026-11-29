@@ -1,12 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
-
-use zl_primitives::Primitive;
-
+mod file;
 use crate::{
     Animation, Camera, Canvas, Construction, EvalContext, Expr, Object, ObjectId, ObjectValue,
     Step, Timeline,
     draw::{LAYER_COUNT, draw_layer, object_primitive},
 };
+use std::collections::{BTreeMap, BTreeSet};
+use zl_primitives::Primitive;
 
 #[derive(Default, Clone, PartialEq, Debug)]
 pub struct Scene {

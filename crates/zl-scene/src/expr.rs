@@ -148,6 +148,22 @@ impl Expr {
             }
         }
     }
+
+    pub fn depth(&self) -> usize {
+        match self {
+            Expr::Constant(_) | Expr::Variable(_) | Expr::Time | Expr::Reference { .. } => 1,
+            Expr::Unary { arg, .. } => arg.depth() + 1,
+            Expr::Binary { left, right, .. } => 1 + left.depth().max(right.depth()),
+            Expr::Call { args, .. } => {
+                let mut dep: usize = 0;
+                for arg in args {
+                    dep = dep.max(arg.depth());
+                }
+                dep + 1
+            }
+            Expr::Vector { x, y, z } => x.depth().max(y.depth().max(z.depth())) + 1,
+        }
+    }
 }
 
 #[cfg(test)]

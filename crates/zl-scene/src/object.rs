@@ -194,6 +194,24 @@ impl Construction {
             Construction::Graph { .. } | Construction::Curve { .. } => None,
         }
     }
+
+    pub(crate) fn depth(&self) -> usize {
+        match self {
+            Construction::Number { value } => value.depth(),
+            Construction::Point { position } => position.depth(),
+            Construction::Circle { center, radius } => center.depth().max(radius.depth()),
+            Construction::Curve {
+                position, from, to, ..
+            } => position.depth().max(from.depth()).max(to.depth()),
+            Construction::Graph {
+                expression,
+                from,
+                to,
+                ..
+            } => expression.depth().max(from.depth().max(to.depth())),
+            Construction::Segment { start, end } => start.depth().max(end.depth()),
+        }
+    }
 }
 
 impl ObjectValue {

@@ -22,3 +22,4 @@ num-complex = "0.4"
 kurbo = "0.13"
 tiny-skia = "0.12"
 serde = { version = "1", features = ["derive"] }
+ron = "0.12"
