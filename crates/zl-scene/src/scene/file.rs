@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
-    io::{self, ErrorKind},
+    collections::BTreeMap, fs::{self, File}, io::{self, ErrorKind, Write}, path::{Path, PathBuf},
 };
 
 use crate::{Camera, Canvas, Construction, Object, ObjectId, ObjectStyle, Origin, Scene, Timeline};
@@ -175,5 +174,32 @@ impl Scene {
             camera: scene_file.camera,
             timeline: scene_file.timeline,
         })
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        let text = self.to_zl()?;
+        let mut part = path.as_os_str().to_owned();
+        part.push(".part");
+        let part = PathBuf::from(part);
+
+        let result = (|| {
+            let mut file = File::create(&part)?;
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            fs::rename(&part, path)
+        })();
+
+        if result.is_err() {
+            let _ = fs::remove_file(&part);
+        }
+
+        result.map_err(|e| io::Error::new(e.kind(), format!("cannot save {}: {e}", path.display())))
+
+    }
+
+    pub fn load(path: &Path) -> io::Result<Scene>{
+        
+        let text = fs::read_to_string(path).map_err(|e| io::Error::new(e.kind(), format!("cannot read {}: {e}", path.display())))?;
+        Scene::from_zl(&text).map_err(|e| io::Error::new(e.kind(), format!("cannot read {}: {e}", path.display())))
     }
 }
