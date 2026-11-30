@@ -3,12 +3,13 @@ mod common;
 use std::{
     f64::consts::{FRAC_PI_2, TAU},
     io,
+    path::Path,
 };
 
 use common::*;
 use zl_scene::{
-    Animation, BuiltInFn, Construction, Easing, Expr, LineStyle, ObjectId, Property, Scene, Step,
-    Value,
+    Animation, BuiltInFn, Construction, Easing, Expr, LineStyle, Object, ObjectId, ObjectStyle,
+    Property, Scene, Step, Value,
 };
 
 const CENTER_X: f64 = -5.0;
@@ -23,6 +24,13 @@ const SMALL_TICK: f64 = 0.06;
 const LARGE_TICK: f64 = 0.12;
 const GUIDE_WIDTH: f64 = 2.0;
 const TAIL: f64 = 0.3;
+const REACH: f64 = RADIUS + 0.3;
+const VIEW_WIDTH: f64 = 8.0 * 16.0 / 9.0;
+const BLOCK_LEFT: f64 = CENTER_X - REACH;
+const BLOCK_RIGHT: f64 = SINE_START + STRETCH * TURNS * TAU + TAIL;
+const BLOCK_X: f64 = (BLOCK_LEFT + BLOCK_RIGHT) / 2.0;
+const BLOCK_Y: f64 = CENTER_Y;
+const ZOOM: f64 = 0.85 * VIEW_WIDTH / (BLOCK_RIGHT - BLOCK_LEFT);
 
 fn cos(angle: Expr) -> Expr {
     call(BuiltInFn::Cos, vec![angle])
@@ -71,19 +79,37 @@ fn place(merge: ObjectId, u: Expr, v: Expr) -> (Expr, Expr) {
     (x, y)
 }
 
-fn guide(scene: &mut Scene, name: &str, start: (f64, f64), end: (f64, f64)) {
-    axis_line(scene, name, start, end, GUIDE_WIDTH);
+fn scale(focus: ObjectId) -> Expr {
+    add(real(1.0), mul(value(focus), real(ZOOM - 1.0)))
 }
 
-fn moving_guide(
+fn zoom(focus: ObjectId, x: Expr, y: Expr) -> (Expr, Expr) {
+    let staying = || sub(real(1.0), value(focus));
+    let x = add(
+        mul(real(BLOCK_X), staying()),
+        mul(scale(focus), sub(x, real(BLOCK_X))),
+    );
+    let y = add(
+        mul(real(BLOCK_Y), staying()),
+        mul(scale(focus), sub(y, real(BLOCK_Y))),
+    );
+    (x, y)
+}
+
+fn zoomed_point(name: &str, focus: ObjectId, (x, y): (Expr, Expr), style: ObjectStyle) -> Object {
+    let (x, y) = zoom(focus, x, y);
+    point_at(name, x, y, style)
+}
+
+fn zoomed_guide(
     scene: &mut Scene,
-    merge: ObjectId,
+    focus: ObjectId,
     name: &str,
-    start: (f64, f64),
-    end: (f64, f64),
+    (start_x, start_y): (Expr, Expr),
+    (end_x, end_y): (Expr, Expr),
 ) {
-    let (start_x, start_y) = place(merge, real(start.0), real(start.1));
-    let (end_x, end_y) = place(merge, real(end.0), real(end.1));
+    let (start_x, start_y) = zoom(focus, start_x, start_y);
+    let (end_x, end_y) = zoom(focus, end_x, end_y);
     scene.add(object(
         name,
         Construction::Segment {
@@ -94,37 +120,68 @@ fn moving_guide(
     ));
 }
 
-fn circle_and_sine_guides(scene: &mut Scene) {
-    let reach = RADIUS + 0.3;
+fn guide(scene: &mut Scene, focus: ObjectId, name: &str, start: (f64, f64), end: (f64, f64)) {
+    zoomed_guide(
+        scene,
+        focus,
+        name,
+        (real(start.0), real(start.1)),
+        (real(end.0), real(end.1)),
+    );
+}
+
+fn moving_guide(
+    scene: &mut Scene,
+    merge: ObjectId,
+    focus: ObjectId,
+    name: &str,
+    start: (f64, f64),
+    end: (f64, f64),
+) {
+    zoomed_guide(
+        scene,
+        focus,
+        name,
+        place(merge, real(start.0), real(start.1)),
+        place(merge, real(end.0), real(end.1)),
+    );
+}
+
+fn circle_and_sine_guides(scene: &mut Scene, focus: ObjectId) {
     guide(
         scene,
+        focus,
         "horizontal diameter",
-        (CENTER_X - reach, CENTER_Y),
-        (CENTER_X + reach, CENTER_Y),
+        (CENTER_X - REACH, CENTER_Y),
+        (CENTER_X + REACH, CENTER_Y),
     );
     guide(
         scene,
+        focus,
         "vertical diameter",
         (CENTER_X, CENTER_Y - RADIUS - 0.15),
-        (CENTER_X, CENTER_Y + reach),
+        (CENTER_X, CENTER_Y + REACH),
     );
     guide(
         scene,
+        focus,
         "sine time axis",
         (SINE_START, CENTER_Y),
         (SINE_START + length() + TAIL, CENTER_Y),
     );
     guide(
         scene,
+        focus,
         "sine value axis",
-        (SINE_START, CENTER_Y - reach),
-        (SINE_START, CENTER_Y + reach),
+        (SINE_START, CENTER_Y - REACH),
+        (SINE_START, CENTER_Y + REACH),
     );
     for k in 1..=(4.0 * TURNS) as u32 {
         let x = SINE_START + STRETCH * f64::from(k) * FRAC_PI_2;
         let tick = tick_length(k);
         guide(
             scene,
+            focus,
             "sine tick",
             (x, CENTER_Y - tick),
             (x, CENTER_Y + tick),
@@ -134,6 +191,7 @@ fn circle_and_sine_guides(scene: &mut Scene) {
         let y = CENTER_Y + offset;
         guide(
             scene,
+            focus,
             "sine tick",
             (SINE_START - tick, y),
             (SINE_START + tick, y),
@@ -141,11 +199,11 @@ fn circle_and_sine_guides(scene: &mut Scene) {
     }
 }
 
-fn cosine_guides(scene: &mut Scene, merge: ObjectId) {
-    let reach = RADIUS + 0.3;
+fn cosine_guides(scene: &mut Scene, merge: ObjectId, focus: ObjectId) {
     moving_guide(
         scene,
         merge,
+        focus,
         "cosine time axis",
         (0.0, 0.0),
         (0.0, -(length() + TAIL)),
@@ -153,17 +211,18 @@ fn cosine_guides(scene: &mut Scene, merge: ObjectId) {
     moving_guide(
         scene,
         merge,
+        focus,
         "cosine value axis",
-        (-reach, 0.0),
-        (reach, 0.0),
+        (-REACH, 0.0),
+        (REACH, 0.0),
     );
     for k in 1..=(4.0 * TURNS) as u32 {
         let v = -STRETCH * f64::from(k) * FRAC_PI_2;
         let tick = tick_length(k);
-        moving_guide(scene, merge, "cosine tick", (-tick, v), (tick, v));
+        moving_guide(scene, merge, focus, "cosine tick", (-tick, v), (tick, v));
     }
     for (u, tick) in value_ticks() {
-        moving_guide(scene, merge, "cosine tick", (u, -tick), (u, tick));
+        moving_guide(scene, merge, focus, "cosine tick", (u, -tick), (u, tick));
     }
 }
 
@@ -181,10 +240,11 @@ fn animate(object: ObjectId, to: f64, duration: f64, easing: Easing, pause: f64)
     }
 }
 
-fn main() -> io::Result<()> {
+pub fn demo_scene() -> Scene {
     let mut scene = Scene::new();
     let alpha = scene.add(number("alpha", 0.0));
     let merge = scene.add(number("merge", 0.0));
+    let focus = scene.add(number("focus", 0.0));
     let p_x = || add(real(CENTER_X), mul(real(RADIUS), cos(value(alpha))));
     let p_y = || add(real(CENTER_Y), mul(real(RADIUS), sin(value(alpha))));
     let sine_head = || add(real(SINE_START), mul(real(STRETCH), value(alpha)));
@@ -196,40 +256,48 @@ fn main() -> io::Result<()> {
         )
     };
 
-    circle_and_sine_guides(&mut scene);
-    cosine_guides(&mut scene, merge);
+    circle_and_sine_guides(&mut scene, focus);
+    cosine_guides(&mut scene, merge, focus);
+    let (center_x, center_y) = zoom(focus, real(CENTER_X), real(CENTER_Y));
     scene.add(object(
         "circle",
         Construction::Circle {
-            center: vector(CENTER_X, CENTER_Y, 0.0),
-            radius: real(RADIUS),
+            center: vector_of(center_x, center_y),
+            radius: mul(real(RADIUS), scale(focus)),
         },
         colored(BLUE, LineStyle::Solid),
     ));
+    let (arc_x, arc_y) = zoom(
+        focus,
+        add(real(CENTER_X), mul(real(ARC_RADIUS), cos(variable("t")))),
+        add(real(CENTER_Y), mul(real(ARC_RADIUS), sin(variable("t")))),
+    );
     scene.add(object(
         "angle",
         Construction::Curve {
             variable: "t".to_string(),
-            position: vector_of(
-                add(real(CENTER_X), mul(real(ARC_RADIUS), cos(variable("t")))),
-                add(real(CENTER_Y), mul(real(ARC_RADIUS), sin(variable("t")))),
-            ),
+            position: vector_of(arc_x, arc_y),
             from: real(0.0),
             to: call(BuiltInFn::Mod, vec![value(alpha), real(TAU)]),
         },
         colored(ORANGE, LineStyle::Solid),
     ));
+    let (sine_x, sine_y) = zoom(
+        focus,
+        variable("x"),
+        add(
+            real(CENTER_Y),
+            mul(
+                real(RADIUS),
+                sin(div(sub(variable("x"), real(SINE_START)), real(STRETCH))),
+            ),
+        ),
+    );
     scene.add(object(
         "sine",
-        Construction::Graph {
+        Construction::Curve {
             variable: "x".to_string(),
-            expression: add(
-                real(CENTER_Y),
-                mul(
-                    real(RADIUS),
-                    sin(div(sub(variable("x"), real(SINE_START)), real(STRETCH))),
-                ),
-            ),
+            position: vector_of(sine_x, sine_y),
             from: real(SINE_START),
             to: sine_head(),
         },
@@ -240,6 +308,7 @@ fn main() -> io::Result<()> {
         mul(real(RADIUS), cos(variable("s"))),
         mul(real(-STRETCH), variable("s")),
     );
+    let (cosine_x, cosine_y) = zoom(focus, cosine_x, cosine_y);
     scene.add(object(
         "cosine",
         Construction::Curve {
@@ -251,24 +320,28 @@ fn main() -> io::Result<()> {
         colored(PURPLE, LineStyle::Solid),
     ));
 
-    let center = scene.add(free_point("C", CENTER_X, CENTER_Y));
-    let p = scene.add(point_at(
+    let center = scene.add(zoomed_point(
+        "C",
+        focus,
+        (real(CENTER_X), real(CENTER_Y)),
+        ObjectStyle::default(),
+    ));
+    let p = scene.add(zoomed_point(
         "P",
-        p_x(),
-        p_y(),
+        focus,
+        (p_x(), p_y()),
         colored(ORANGE, LineStyle::Solid),
     ));
-    let sine_point = scene.add(point_at(
+    let sine_point = scene.add(zoomed_point(
         "sine head",
-        sine_head(),
-        p_y(),
+        focus,
+        (sine_head(), p_y()),
         colored(GREEN, LineStyle::Solid),
     ));
-    let (head_x, head_y) = cosine_head();
-    scene.add(point_at(
+    scene.add(zoomed_point(
         "cosine head",
-        head_x,
-        head_y,
+        focus,
+        cosine_head(),
         colored(PURPLE, LineStyle::Solid),
     ));
     scene.add(segment("CP", center, p, colored(ORANGE, LineStyle::Solid)));
@@ -279,14 +352,17 @@ fn main() -> io::Result<()> {
         colored(GRAY, LineStyle::Dashed),
     ));
     let (head_x, head_y) = cosine_head();
-    let (end_x, end_y) = cosine_head();
+    let (start_x, start_y) = zoom(
+        focus,
+        add(p_x(), mul(value(merge), sub(head_x, p_x()))),
+        add(p_y(), mul(value(merge), sub(head_y, p_y()))),
+    );
+    let (head_x, head_y) = cosine_head();
+    let (end_x, end_y) = zoom(focus, head_x, head_y);
     scene.add(object(
         "cosine projection",
         Construction::Segment {
-            start: vector_of(
-                add(p_x(), mul(value(merge), sub(head_x, p_x()))),
-                add(p_y(), mul(value(merge), sub(head_y, p_y()))),
-            ),
+            start: vector_of(start_x, start_y),
             end: vector_of(end_x, end_y),
         },
         colored(GRAY, LineStyle::Dashed),
@@ -303,7 +379,17 @@ fn main() -> io::Result<()> {
         Easing::Linear,
         0.5,
     ));
-    scene.add_step(animate(merge, 1.0, 3.0, Easing::Smooth, 2.0));
+    scene.add_step(animate(merge, 1.0, 3.0, Easing::Smooth, 0.5));
+    scene.add_step(animate(focus, 1.0, 2.5, Easing::Smooth, 2.0));
+    scene
+}
 
-    export_video(&scene, "demo_merge.mp4", 720, 60)
+fn main() -> io::Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join("demo_merge.zl");
+    demo_scene().save(&path)?;
+    println!("{}", path.display());
+    let loaded = Scene::load(&path)?;
+    export_video(&loaded, "demo_merge.mp4", 720, 60)
 }
