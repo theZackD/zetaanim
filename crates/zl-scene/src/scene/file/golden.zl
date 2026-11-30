@@ -1,0 +1,97 @@
+(
+    version: 0,
+    next_id: 2,
+    canvas: (
+        format: Landscape,
+        background: (
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        ),
+        foreground: (
+            r: 30,
+            g: 30,
+            b: 30,
+            a: 255,
+        ),
+    ),
+    camera: (
+        center: (0.0, 0.0),
+        extent: 8.0,
+    ),
+    objects: [
+        (
+            id: 0,
+            name: "alpha",
+            origin: Script,
+            construction: Number(
+                value: Constant(Real(0.0)),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 1,
+            name: "A",
+            origin: Mouse,
+            construction: Point(
+                position: Vector(
+                    x: Call(
+                        callee: BuiltIn(Cos),
+                        args: [
+                            Reference(
+                                object: 0,
+                                property: Value,
+                            ),
+                        ],
+                    ),
+                    y: Call(
+                        callee: BuiltIn(Sin),
+                        args: [
+                            Reference(
+                                object: 0,
+                                property: Value,
+                            ),
+                        ],
+                    ),
+                    z: Constant(Real(0.0)),
+                ),
+            ),
+            style: (
+                color: Some((
+                    r: 200,
+                    g: 30,
+                    b: 30,
+                    a: 255,
+                )),
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+    ],
+    timeline: (
+        steps: [
+            (
+                animations: [
+                    (
+                        object: 0,
+                        property: Value,
+                        to: Real(3.0),
+                        duration: 2.0,
+                        delay: 0.0,
+                        easing: Smooth,
+                    ),
+                ],
+                pause: 0.5,
+            ),
+        ],
+    ),
+)
