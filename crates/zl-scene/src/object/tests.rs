@@ -75,7 +75,7 @@ fn circle(center: Expr, radius: Expr) -> Construction {
     Construction::Circle { center, radius }
 }
 
-fn all_properties() -> [Property; 6] {
+fn all_properties() -> [Property; 7] {
     let all = [
         Property::Value,
         Property::Position,
@@ -83,6 +83,7 @@ fn all_properties() -> [Property; 6] {
         Property::End,
         Property::Center,
         Property::Radius,
+        Property::Extent,
     ];
     for property in all {
         match property {
@@ -91,7 +92,8 @@ fn all_properties() -> [Property; 6] {
             | Property::Start
             | Property::End
             | Property::Center
-            | Property::Radius => {}
+            | Property::Radius
+            | Property::Extent => {}
         }
     }
     all
@@ -166,6 +168,16 @@ fn object_value_answers_only_its_own_properties() {
             ],
         ),
         (ObjectValue::Curve { from: 0.0, to: 1.0 }, vec![]),
+        (
+            ObjectValue::Camera {
+                center: DVec3::new(2.0, -1.0, 0.0),
+                extent: 6.0,
+            },
+            vec![
+                (Property::Center, vector(2.0, -1.0, 0.0)),
+                (Property::Extent, real(6.0)),
+            ],
+        ),
     ];
     for (object, answers) in &cases {
         for property in all_properties() {
@@ -967,4 +979,78 @@ fn graph_and_curve_depend_on_their_expression_and_bounds_but_not_their_variable(
         .dependencies(),
         ids(&[3, 4, 9])
     );
+}
+
+fn camera(center: Expr, extent: Expr) -> Construction {
+    Construction::Camera { center, extent }
+}
+
+#[test]
+fn camera_exposes_its_center_and_extent() {
+    let ctx = EvalContext::default();
+    assert_eq!(
+        camera(constant(vector(2.0, -1.0, 0.0)), constant(real(6.0))).evaluate(&ctx),
+        Some(ObjectValue::Camera {
+            center: DVec3::new(2.0, -1.0, 0.0),
+            extent: 6.0
+        })
+    );
+}
+
+#[test]
+fn camera_with_an_invalid_extent_is_undefined() {
+    let ctx = EvalContext::default();
+    for extent in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            camera(constant(vector(0.0, 0.0, 0.0)), constant(real(extent))).evaluate(&ctx),
+            None,
+            "extent = {extent}"
+        );
+    }
+}
+
+#[test]
+fn camera_needs_a_point_and_a_real() {
+    let ctx = EvalContext::default();
+    let point = || constant(vector(0.0, 0.0, 0.0));
+    assert_eq!(
+        camera(constant(real(1.0)), constant(real(8.0))).evaluate(&ctx),
+        None
+    );
+    assert_eq!(camera(point(), point()).evaluate(&ctx), None);
+    assert_eq!(
+        camera(point(), constant(complex(8.0, 1.0))).evaluate(&ctx),
+        None
+    );
+}
+
+#[test]
+fn camera_depends_on_both_of_its_expressions() {
+    let construction = camera(
+        reference(3, Property::Position),
+        reference(5, Property::Value),
+    );
+    assert_eq!(
+        construction.dependencies(),
+        BTreeSet::from([ObjectId(3), ObjectId(5)])
+    );
+}
+
+#[test]
+fn camera_center_and_extent_can_be_animated() {
+    let mut construction = camera(constant(vector(0.0, 0.0, 0.0)), constant(real(8.0)));
+    assert!(construction.property_mut(Property::Center).is_some());
+    assert!(construction.property_mut(Property::Extent).is_some());
+    for property in [
+        Property::Value,
+        Property::Position,
+        Property::Start,
+        Property::End,
+        Property::Radius,
+    ] {
+        assert!(
+            construction.property_mut(property).is_none(),
+            "{property:?}"
+        );
+    }
 }

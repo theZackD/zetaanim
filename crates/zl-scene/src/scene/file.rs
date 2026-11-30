@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{Camera, Canvas, Construction, Object, ObjectId, ObjectStyle, Origin, Scene, Timeline};
+use crate::{Canvas, Construction, Object, ObjectId, ObjectStyle, Origin, Scene, Timeline};
 
 pub const FORMAT_VERSION: u32 = 0;
 pub const MAX_EXPR_DEPTH: usize = 50;
@@ -19,7 +19,7 @@ struct SceneFile {
     version: u32,
     next_id: u64,
     canvas: Canvas,
-    camera: Camera,
+    active_camera: Option<ObjectId>,
     objects: Vec<ObjectEntry>,
     timeline: Timeline,
 }
@@ -56,6 +56,10 @@ impl Scene {
             }
         }
 
+        if let Some(camera) = self.active_camera {
+            max_id = max_id.max(Some(camera.0))
+        }
+
         max_id
     }
 
@@ -85,7 +89,7 @@ impl Scene {
             version: FORMAT_VERSION,
             next_id: self.next_id,
             canvas: self.canvas,
-            camera: self.camera,
+            active_camera: self.active_camera,
             objects: Vec::new(),
             timeline: self.timeline.clone(),
         };
@@ -170,7 +174,7 @@ impl Scene {
             next_id: scene_file.next_id,
             objects,
             canvas: scene_file.canvas,
-            camera: scene_file.camera,
+            active_camera: scene_file.active_camera,
             timeline: scene_file.timeline,
         };
 

@@ -88,7 +88,8 @@ fn new_and_default_are_equal() {
 fn new_scene_has_the_default_canvas_and_camera() {
     let scene = Scene::new();
     assert_eq!(scene.canvas, Canvas::default());
-    assert_eq!(scene.camera, Camera::default());
+    assert_eq!(scene.active_camera(), None);
+    assert_eq!(scene.camera(&scene.evaluate(0.0)), Camera::default());
 }
 
 fn reference(id: u64, property: Property) -> Expr {
@@ -777,7 +778,8 @@ fn zoom_scales_a_circle_but_not_a_point() {
     let primitives = drawn(&scene);
     assert_disc(&primitives[0], (960.0, 540.0), 135.0);
     assert_disc(&primitives[1], (960.0, 540.0), 8.0);
-    scene.camera.extent = 4.0;
+    let camera = scene.add(camera_object(0.0, 0.0, real(4.0)));
+    scene.set_active_camera(Some(camera));
     let zoomed = drawn(&scene);
     assert_disc(&zoomed[0], (960.0, 540.0), 270.0);
     assert_disc(&zoomed[1], (960.0, 540.0), 8.0);
@@ -877,7 +879,7 @@ fn filled_objects_come_first_and_points_last() {
         crate::draw::object_primitive(
             &scene.objects[&ObjectId(id)],
             &evaluated.values[&ObjectId(id)],
-            &scene.camera,
+            &scene.camera(&evaluated),
             &scene.canvas,
             &mut ctx,
         )
@@ -905,15 +907,36 @@ fn numbers_blocked_and_undefined_objects_are_not_drawn() {
 }
 
 #[test]
-fn invalid_camera_draws_nothing_but_keeps_the_values() {
+fn invalid_camera_falls_back_to_the_default_view() {
     let mut scene = Scene::new();
     scene.add(point("A", 1.0, 1.0));
     scene.add(circle_at(0.0, 0.0, 1.0));
-    for extent in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        scene.camera.extent = extent;
-        let evaluated = scene.evaluate(0.0);
-        assert_eq!(defined(&evaluated), ids(&[0, 1]), "extent = {extent}");
-        assert!(scene.primitives(&evaluated).is_empty(), "extent = {extent}");
+    scene.add(graph_object("f", variable_x(), -1.0, 1.0));
+    let expected = drawn(&scene);
+    let cases = [
+        (vector(3.0, 3.0, 0.0), real(0.0)),
+        (vector(3.0, 3.0, 0.0), real(-1.0)),
+        (vector(3.0, 3.0, 0.0), real(f64::NAN)),
+        (vector(3.0, 3.0, 0.0), real(f64::INFINITY)),
+        (vector(3.0, 3.0, 0.0), real(1e-310)),
+        (vector(3.0, 3.0, 0.0), value(42)),
+        (real(3.0), real(4.0)),
+        (position(42), real(4.0)),
+    ];
+    for (center, extent) in cases {
+        let mut with_camera = scene.clone();
+        let camera = with_camera.add(object(
+            "camera",
+            Construction::Camera {
+                center: center.clone(),
+                extent: extent.clone(),
+            },
+        ));
+        with_camera.set_active_camera(Some(camera));
+        let evaluated = with_camera.evaluate(0.0);
+        let case = format!("center {center:?}, extent {extent:?}");
+        assert_eq!(with_camera.camera(&evaluated), Camera::default(), "{case}");
+        assert_eq!(with_camera.primitives(&evaluated), expected, "{case}");
     }
 }
 
@@ -1249,16 +1272,6 @@ fn graph_without_anything_to_draw_produces_no_primitive() {
         },
     ));
     assert!(drawn(&scene).is_empty());
-}
-
-#[test]
-fn graph_is_not_drawn_with_an_invalid_camera() {
-    let mut scene = Scene::new();
-    scene.add(graph_object("f", variable_x(), -1.0, 1.0));
-    scene.camera.extent = 0.0;
-    let evaluated = scene.evaluate(0.0);
-    assert_eq!(defined(&evaluated), ids(&[0]));
-    assert!(scene.primitives(&evaluated).is_empty());
 }
 
 #[test]
@@ -1642,4 +1655,193 @@ fn undefined_start_stays_undefined_during_and_after_the_animation() {
     for time in [0.0, 1.0, 2.0, 10.0] {
         assert!(defined(&scene.evaluate(time)).is_empty(), "time {time}");
     }
+}
+
+fn camera_object(x: f64, y: f64, extent: Expr) -> Object {
+    object(
+        "camera",
+        Construction::Camera {
+            center: vector(x, y, 0.0),
+            extent,
+        },
+    )
+}
+
+#[test]
+fn undefined_camera_has_no_value() {
+    let mut scene = Scene::new();
+    for extent in [real(0.0), real(-1.0), value(42)] {
+        let camera = scene.add(camera_object(0.0, 0.0, extent.clone()));
+        let evaluated = scene.evaluate(0.0);
+        assert!(!evaluated.values.contains_key(&camera), "{extent:?}");
+    }
+}
+
+#[test]
+fn camera_too_close_to_draw_falls_back_to_the_default_view_but_stays_defined() {
+    let mut scene = Scene::new();
+    scene.add(point("A", 1.0, 1.0));
+    scene.add(circle_at(0.0, 0.0, 1.0));
+    let expected = drawn(&scene);
+    for tiny in [6e-306, 1e-310, 5e-324] {
+        let mut with_camera = scene.clone();
+        let camera = with_camera.add(camera_object(3.0, 3.0, real(tiny)));
+        let extent = with_camera.add(number_of("extent", reference(camera.0, Property::Extent)));
+        with_camera.set_active_camera(Some(camera));
+        let evaluated = with_camera.evaluate(0.0);
+        assert_eq!(real_value(&evaluated, extent.0), tiny, "extent = {tiny}");
+        assert_eq!(
+            with_camera.camera(&evaluated),
+            Camera::default(),
+            "extent = {tiny}"
+        );
+        assert_eq!(
+            with_camera.primitives(&evaluated),
+            expected,
+            "extent = {tiny}"
+        );
+    }
+}
+
+#[test]
+fn smallest_drawable_extent_is_kept() {
+    let mut scene = Scene::new();
+    let camera = scene.add(camera_object(3.0, 3.0, real(1e-305)));
+    scene.set_active_camera(Some(camera));
+    assert_eq!(scene.camera(&scene.evaluate(0.0)).extent, 1e-305);
+}
+
+#[test]
+fn active_camera_moves_and_zooms_the_view() {
+    let mut scene = Scene::new();
+    scene.add(circle_at(2.0, 1.0, 1.0));
+    scene.add(point("A", 2.0, 1.0));
+    let camera = scene.add(camera_object(2.0, 1.0, real(4.0)));
+    scene.set_active_camera(Some(camera));
+    let evaluated = scene.evaluate(0.0);
+    assert_eq!(
+        scene.camera(&evaluated),
+        Camera {
+            center: DVec3::new(2.0, 1.0, 0.0),
+            extent: 4.0
+        }
+    );
+    let primitives = scene.primitives(&evaluated);
+    assert_eq!(primitives.len(), 2);
+    assert_disc(&primitives[0], (960.0, 540.0), 270.0);
+    assert_disc(&primitives[1], (960.0, 540.0), 8.0);
+}
+
+#[test]
+fn camera_is_never_drawn() {
+    let mut scene = Scene::new();
+    scene.add(point("A", 1.0, 1.0));
+    let expected = drawn(&scene);
+    let camera = scene.add(camera_object(0.0, 0.0, real(8.0)));
+    assert_eq!(drawn(&scene), expected);
+    scene.set_active_camera(Some(camera));
+    assert_eq!(drawn(&scene), expected);
+}
+
+#[test]
+fn inactive_camera_changes_nothing() {
+    let mut scene = Scene::new();
+    scene.add(point("A", 1.0, 1.0));
+    let expected = drawn(&scene);
+    scene.add(camera_object(5.0, 5.0, real(2.0)));
+    let evaluated = scene.evaluate(0.0);
+    assert_eq!(scene.camera(&evaluated), Camera::default());
+    assert_eq!(scene.primitives(&evaluated), expected);
+}
+
+#[test]
+fn active_camera_that_is_missing_or_not_a_camera_falls_back_to_the_default_view() {
+    let mut scene = Scene::new();
+    let a = scene.add(point("A", 1.0, 1.0));
+    let expected = drawn(&scene);
+    for active in [a, ObjectId(42)] {
+        scene.set_active_camera(Some(active));
+        let evaluated = scene.evaluate(0.0);
+        assert_eq!(scene.camera(&evaluated), Camera::default(), "{active:?}");
+        assert_eq!(scene.primitives(&evaluated), expected, "{active:?}");
+    }
+    let camera = scene.add(camera_object(5.0, 5.0, real(2.0)));
+    scene.set_active_camera(Some(camera));
+    scene.remove(camera);
+    assert_eq!(scene.active_camera(), Some(camera));
+    assert_eq!(scene.camera(&scene.evaluate(0.0)), Camera::default());
+}
+
+#[test]
+fn camera_can_be_animated() {
+    let mut scene = Scene::new();
+    let camera = scene.add(camera_object(0.0, 0.0, real(8.0)));
+    scene.set_active_camera(Some(camera));
+    play(
+        &mut scene,
+        vec![
+            animate(camera.0, Property::Center, at(2.0, 0.0), 2.0),
+            animate(camera.0, Property::Extent, Value::Real(4.0), 2.0),
+        ],
+        0.0,
+    );
+    let middle = scene.camera(&scene.evaluate(1.0));
+    assert_eq!(
+        middle,
+        Camera {
+            center: DVec3::new(1.0, 0.0, 0.0),
+            extent: 6.0
+        }
+    );
+    let end = scene.camera(&scene.evaluate(2.0));
+    assert_eq!(
+        end,
+        Camera {
+            center: DVec3::new(2.0, 0.0, 0.0),
+            extent: 4.0
+        }
+    );
+}
+
+#[test]
+fn camera_can_follow_a_moving_point() {
+    let mut scene = Scene::new();
+    let a = scene.add(point("A", 0.0, 0.0));
+    let camera = scene.add(object(
+        "camera",
+        Construction::Camera {
+            center: position(a.0),
+            extent: real(8.0),
+        },
+    ));
+    scene.set_active_camera(Some(camera));
+    play(
+        &mut scene,
+        vec![animate(a.0, Property::Position, at(4.0, 2.0), 2.0)],
+        0.0,
+    );
+    for time in [0.0, 1.0, 2.0] {
+        let evaluated = scene.evaluate(time);
+        assert_eq!(
+            scene.camera(&evaluated).center,
+            point_value(&evaluated, a.0),
+            "t = {time}"
+        );
+        let primitives = scene.primitives(&evaluated);
+        assert_disc(&primitives[0], (960.0, 540.0), 8.0);
+    }
+}
+
+#[test]
+fn objects_can_read_the_camera() {
+    let mut scene = Scene::new();
+    let camera = scene.add(camera_object(2.0, -1.0, real(6.0)));
+    let extent = scene.add(number_of("extent", reference(camera.0, Property::Extent)));
+    let center = scene.add(point_at("center", reference(camera.0, Property::Center)));
+    let evaluated = scene.evaluate(0.0);
+    assert_eq!(real_value(&evaluated, extent.0), 6.0);
+    assert_eq!(
+        point_value(&evaluated, center.0),
+        DVec3::new(2.0, -1.0, 0.0)
+    );
 }

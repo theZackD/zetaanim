@@ -1,6 +1,6 @@
 (
     version: 0,
-    next_id: 8,
+    next_id: 9,
     canvas: (
         format: Square,
         background: (
@@ -16,10 +16,7 @@
             a: 255,
         ),
     ),
-    camera: (
-        center: (1.5, -0.5),
-        extent: 6.0,
-    ),
+    active_camera: Some(8),
     objects: [
         (
             id: 0,
@@ -202,11 +199,35 @@
                 point_radius: 8.0,
             ),
         ),
+        (
+            id: 8,
+            name: "camera",
+            origin: Script,
+            construction: Camera(
+                center: Constant(Vector((1.5, -0.5, 0.0))),
+                extent: Constant(Real(6.0)),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
     ],
     timeline: (
         steps: [
             (
                 animations: [
+                    (
+                        object: 8,
+                        property: Extent,
+                        to: Real(4.0),
+                        duration: 2.0,
+                        delay: 0.5,
+                        easing: Smooth,
+                    ),
                     (
                         object: 0,
                         property: Value,

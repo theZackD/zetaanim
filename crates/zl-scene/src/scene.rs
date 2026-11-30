@@ -12,7 +12,7 @@ pub struct Scene {
     next_id: u64,
     objects: BTreeMap<ObjectId, Object>,
     canvas: Canvas,
-    camera: Camera,
+    active_camera: Option<ObjectId>,
     timeline: Timeline,
 }
 
@@ -117,6 +117,7 @@ impl Scene {
 
     pub fn primitives(&self, evaluated: &EvaluatedScene) -> Vec<Primitive> {
         let mut primitives: Vec<Primitive> = Vec::new();
+        let camera = self.camera(evaluated);
         let mut ctx = EvalContext {
             objects: evaluated.values.clone(),
             variables: Vec::new(),
@@ -128,7 +129,7 @@ impl Scene {
                 if let Some(object) = self.objects.get(id)
                     && draw_layer(value, &object.style) == Some(layer)
                     && let Some(primitive) =
-                        object_primitive(object, value, &self.camera, &self.canvas, &mut ctx)
+                        object_primitive(object, value, &camera, &self.canvas, &mut ctx)
                 {
                     primitives.push(primitive);
                 }
@@ -139,6 +140,29 @@ impl Scene {
 
     pub fn canvas(&self) -> Canvas {
         self.canvas
+    }
+
+    pub fn active_camera(&self) -> Option<ObjectId> {
+        self.active_camera
+    }
+
+    pub fn set_active_camera(&mut self, camera: Option<ObjectId>) {
+        self.active_camera = camera;
+    }
+
+    pub fn camera(&self, evaluated: &EvaluatedScene) -> Camera {
+        if let Some(id) = self.active_camera
+            && let Some(ObjectValue::Camera { center, extent }) = evaluated.values.get(&id)
+        {
+            let camera = Camera {
+                center: *center,
+                extent: *extent,
+            };
+            if camera.scale().is_some() {
+                return camera;
+            }
+        }
+        Camera::default()
     }
 
     pub fn add_step(&mut self, step: Step) {

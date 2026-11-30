@@ -3,7 +3,7 @@ use crate::{
     Animation, BinaryOp, BuiltInFn, Callee, CanvasFormat, Expr, LineStyle, Property, Step, UnaryOp,
     Value,
 };
-use glam::{DVec2, DVec3};
+use glam::DVec3;
 use num_complex::Complex;
 use std::{f64::consts::TAU, thread};
 use zl_math::Easing;
@@ -177,12 +177,20 @@ fn rich_scene() -> Scene {
         background: color(10, 20, 30),
         foreground: color(240, 240, 240),
     };
-    scene.camera = Camera {
-        center: DVec2::new(1.5, -0.5),
-        extent: 6.0,
-    };
+    let camera = scene.add(object(
+        "camera",
+        Construction::Camera {
+            center: Expr::Constant(Value::Vector(DVec3::new(1.5, -0.5, 0.0))),
+            extent: real(6.0),
+        },
+    ));
+    scene.set_active_camera(Some(camera));
     scene.add_step(Step {
         animations: vec![
+            Animation {
+                property: Property::Extent,
+                ..animation(camera, Value::Real(4.0), Easing::Smooth)
+            },
             animation(alpha, Value::Real(TAU), Easing::Wiggle { wiggles: 3.0 }),
             Animation {
                 property: Property::Position,
@@ -258,11 +266,20 @@ fn timeline_targeting(target: u64) -> Timeline {
 }
 
 fn file_text(next_id: u64, objects: Vec<ObjectEntry>, timeline: Timeline) -> String {
+    camera_file_text(next_id, objects, timeline, None)
+}
+
+fn camera_file_text(
+    next_id: u64,
+    objects: Vec<ObjectEntry>,
+    timeline: Timeline,
+    active_camera: Option<u64>,
+) -> String {
     let file = SceneFile {
         version: FORMAT_VERSION,
         next_id,
         canvas: Canvas::default(),
-        camera: Camera::default(),
+        active_camera: active_camera.map(ObjectId),
         objects,
         timeline,
     };
@@ -472,6 +489,7 @@ fn small_enum_names_are_frozen() {
         (Property::End, "End"),
         (Property::Center, "Center"),
         (Property::Radius, "Radius"),
+        (Property::Extent, "Extent"),
     ]);
     assert_names(&[
         (BinaryOp::Add, "Add"),
@@ -692,6 +710,41 @@ fn larger_next_id_is_kept() {
 }
 
 #[test]
+fn active_camera_counts_as_a_referenced_id() {
+    let text = camera_file_text(1, vec![constant_entry(0)], Timeline::default(), Some(7));
+    let scene = Scene::from_zl(&text).unwrap();
+    assert_eq!(scene.active_camera(), Some(ObjectId(7)));
+    assert_eq!(scene.next_id, 8);
+}
+
+#[test]
+fn active_camera_at_the_limit_is_refused() {
+    let text = camera_file_text(
+        1,
+        vec![constant_entry(0)],
+        Timeline::default(),
+        Some(ID_LIMIT),
+    );
+    error_of(Scene::from_zl(&text), ErrorKind::InvalidData);
+}
+
+#[test]
+fn active_camera_is_written_and_read() {
+    let mut scene = Scene::new();
+    let camera = scene.add(object(
+        "camera",
+        Construction::Camera {
+            center: reference(ObjectId(0), Property::Position),
+            extent: real(4.0),
+        },
+    ));
+    scene.set_active_camera(Some(camera));
+    let text = scene.to_zl().unwrap();
+    assert!(text.contains("active_camera: Some(0)"), "{text}");
+    assert_eq!(Scene::from_zl(&text).unwrap(), scene);
+}
+
+#[test]
 fn chain_has_the_requested_depth() {
     for wrap in [neg, plus_time, sine, on_x_axis] {
         assert_eq!(chain(MAX_EXPR_DEPTH, wrap).depth(), MAX_EXPR_DEPTH);
@@ -790,9 +843,16 @@ fn assert_depth_message(message: &str) {
 fn file_beyond_ron_limit_gives_the_depth_message_with_its_position() {
     on_small_stack(|| {
         for text in [negations_file(120), sines_file(80)] {
+            let line = 1 + text
+                .lines()
+                .position(|line| line.contains("value: "))
+                .expect("the deep expression is in the file");
             let message = error_of(Scene::from_zl(&text), ErrorKind::InvalidData);
             assert_depth_message(&message);
-            assert!(message.starts_with("29:"), "the line is missing: {message}");
+            assert!(
+                message.starts_with(&format!("{line}:")),
+                "line {line} is missing: {message}"
+            );
         }
     });
 }

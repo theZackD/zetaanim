@@ -135,7 +135,7 @@ fn stroke(style: &ObjectStyle, color: Color) -> Option<Stroke> {
 
 pub(crate) fn draw_layer(value: &ObjectValue, style: &ObjectStyle) -> Option<u8> {
     match value {
-        ObjectValue::Number(_) => None,
+        ObjectValue::Number(_) | ObjectValue::Camera { .. } => None,
         ObjectValue::Circle { .. } if style.fill.is_some() => Some(0),
         ObjectValue::Segment { .. } | ObjectValue::Circle { .. } => Some(1),
         ObjectValue::Point(_) => Some(2),
@@ -154,7 +154,7 @@ pub(crate) fn object_primitive(
     let scale = camera.scale()?;
     let color = style.color.unwrap_or(canvas.foreground);
     match value {
-        ObjectValue::Number(_) => None,
+        ObjectValue::Number(_) | ObjectValue::Camera { .. } => None,
         ObjectValue::Point(p) => {
             let center = camera.to_canvas(*p, canvas)?;
             if !(style.point_radius > 0.0 && style.point_radius <= COORDINATE_LIMIT) {
@@ -263,7 +263,8 @@ fn sample_point(construction: &Construction, ctx: &mut EvalContext, t: f64) -> O
         Construction::Circle { .. }
         | Construction::Number { .. }
         | Construction::Point { .. }
-        | Construction::Segment { .. } => None,
+        | Construction::Segment { .. }
+        | Construction::Camera { .. } => None,
     }
 }
 

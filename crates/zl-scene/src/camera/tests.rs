@@ -10,7 +10,7 @@ fn canvas(format: CanvasFormat) -> Canvas {
 
 fn camera(center: (f64, f64), extent: f64) -> Camera {
     Camera {
-        center: DVec2::new(center.0, center.1),
+        center: DVec3::new(center.0, center.1, 0.0),
         extent,
     }
 }
@@ -18,7 +18,7 @@ fn camera(center: (f64, f64), extent: f64) -> Camera {
 #[test]
 fn default_camera_shows_eight_units_on_the_short_side() {
     let camera = Camera::default();
-    assert_eq!(camera.center, DVec2::ZERO);
+    assert_eq!(camera.center, DVec3::ZERO);
     assert_eq!(camera.extent, 8.0);
     assert_eq!(camera.scale(), Some(135.0));
 }

@@ -70,6 +70,7 @@ pub enum Property {
     End,
     Center,
     Radius,
+    Extent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

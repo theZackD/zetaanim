@@ -1,18 +1,16 @@
 use crate::{CANVAS_SHORT_SIDE, Canvas};
 use glam::{DVec2, DVec3};
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
-    pub center: DVec2,
+    pub center: DVec3,
     pub extent: f64,
 }
 
 impl Default for Camera {
     fn default() -> Self {
         Camera {
-            center: DVec2::ZERO,
+            center: DVec3::ZERO,
             extent: 8.0,
         }
     }

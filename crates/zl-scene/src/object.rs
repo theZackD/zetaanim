@@ -42,6 +42,10 @@ pub enum Construction {
         from: Expr,
         to: Expr,
     },
+    Camera {
+        center: Expr,
+        extent: Expr,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +55,7 @@ pub enum ObjectValue {
     Segment { start: DVec3, end: DVec3 },
     Circle { center: DVec3, radius: f64 },
     Curve { from: f64, to: f64 },
+    Camera { center: DVec3, extent: f64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -132,6 +137,15 @@ impl Construction {
                     None
                 }
             }
+            Construction::Camera { center, extent } => {
+                let center = center.evaluate(ctx)?.as_vector()?;
+                let extent = extent.evaluate(ctx)?.as_real()?;
+                if extent > 0.0 && extent.is_finite() {
+                    Some(ObjectValue::Camera { center, extent })
+                } else {
+                    None
+                }
+            }
         }
     }
 
@@ -168,6 +182,11 @@ impl Construction {
                 c.extend(to.dependencies());
                 c
             }
+            Construction::Camera { center, extent } => {
+                let mut c = center.dependencies();
+                c.extend(extent.dependencies());
+                c
+            }
         }
     }
 
@@ -191,6 +210,11 @@ impl Construction {
                 Property::Radius => Some(radius),
                 _ => None,
             },
+            Construction::Camera { center, extent } => match property {
+                Property::Center => Some(center),
+                Property::Extent => Some(extent),
+                _ => None,
+            },
             Construction::Graph { .. } | Construction::Curve { .. } => None,
         }
     }
@@ -210,6 +234,7 @@ impl Construction {
                 ..
             } => expression.depth().max(from.depth().max(to.depth())),
             Construction::Segment { start, end } => start.depth().max(end.depth()),
+            Construction::Camera { center, extent } => center.depth().max(extent.depth()),
         }
     }
 }
@@ -233,6 +258,11 @@ impl ObjectValue {
             ObjectValue::Segment { start, end } => match property {
                 Property::Start => Some(Value::Vector(*start)),
                 Property::End => Some(Value::Vector(*end)),
+                _ => None,
+            },
+            ObjectValue::Camera { center, extent } => match property {
+                Property::Center => Some(Value::Vector(*center)),
+                Property::Extent => Some(Value::Real(*extent)),
                 _ => None,
             },
             ObjectValue::Curve { .. } => None,
