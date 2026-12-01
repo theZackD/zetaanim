@@ -5,6 +5,7 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
+zl-editor = { path = "crates/zl-editor" }
 
 [dev-dependencies]
 zl-scene = { path = "crates/zl-scene" }
@@ -23,3 +24,8 @@ kurbo = "0.13"
 tiny-skia = "0.12"
 serde = { version = "1", features = ["derive"] }
 ron = "0.12"
+eframe = "0.37"
+egui_dock = "0.22"
+raw-window-handle = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSToolbar"] }
