@@ -172,6 +172,46 @@ fn invalid_wiggle_count_means_no_motion() {
 }
 
 #[test]
+fn effective_easing_keeps_valid_parameters() {
+    for pause_ratio in PAUSE_RATIOS {
+        let easing = Easing::ThereAndBackPause { pause_ratio };
+        assert_eq!(easing.effective(), easing, "pause ratio {pause_ratio}");
+    }
+    for wiggles in WIGGLES {
+        let easing = Easing::Wiggle { wiggles };
+        assert_eq!(easing.effective(), easing, "{wiggles} wiggles");
+    }
+}
+
+#[test]
+fn effective_easing_turns_invalid_parameters_into_zero() {
+    for pause_ratio in INVALID_PAUSE_RATIOS {
+        assert_eq!(
+            Easing::ThereAndBackPause { pause_ratio }.effective(),
+            Easing::ThereAndBackPause { pause_ratio: 0.0 },
+            "pause ratio {pause_ratio}"
+        );
+    }
+    for wiggles in INVALID_WIGGLES {
+        assert_eq!(
+            Easing::Wiggle { wiggles }.effective(),
+            Easing::Wiggle { wiggles: 0.0 },
+            "{wiggles} wiggles"
+        );
+    }
+}
+
+#[test]
+fn effective_easing_plays_exactly_like_the_original() {
+    for easing in all_easings() {
+        let effective = easing.effective();
+        for t in samples() {
+            assert_eq!(effective.apply(t), easing.apply(t), "{easing:?} at t = {t}");
+        }
+    }
+}
+
+#[test]
 fn standard_finite_values() {
     for (i, f) in STANDARD.iter().enumerate() {
         for t in samples() {

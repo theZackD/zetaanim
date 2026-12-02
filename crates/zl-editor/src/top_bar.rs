@@ -1,6 +1,11 @@
 use eframe::egui;
 
-pub fn show(ui: &mut egui::Ui, height: f32) {
+pub struct Logo<'a> {
+    pub texture: Option<&'a egui::TextureHandle>,
+    pub height: f32,
+}
+
+pub fn show(ui: &mut egui::Ui, height: f32, logo: Logo, file_name: &str) {
     egui::Panel::top("top_bar")
         .exact_size(height)
         .show(ui, |ui| {
@@ -18,7 +23,20 @@ pub fn show(ui: &mut egui::Ui, height: f32) {
                 if cfg!(target_os = "macos") {
                     ui.add_space(76.0);
                 }
-                ui.label("ZetaAnim");
+                match logo.texture {
+                    Some(texture) => {
+                        let size = texture.size_vec2();
+                        let width = size.x * logo.height / size.y;
+                        ui.image((texture.id(), egui::vec2(width, logo.height)));
+                    }
+                    None => {
+                        ui.label(
+                            egui::RichText::new("ZetaAnim").family(crate::theme::strong_family()),
+                        );
+                    }
+                }
+                ui.separator();
+                ui.weak(file_name);
             });
         });
 }

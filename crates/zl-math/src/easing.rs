@@ -191,11 +191,7 @@ pub fn there_and_back(t: f64) -> f64 {
 }
 
 pub fn there_and_back_with_pause(t: f64, pause_ratio: f64) -> f64 {
-    let pause_ratio = if (0.0..1.0).contains(&pause_ratio) {
-        pause_ratio
-    } else {
-        0.0
-    };
+    let pause_ratio = valid_pause_ratio(pause_ratio);
     let a = 2.0 / (1.0 - pause_ratio);
     if t < 0.5 - pause_ratio / 2.0 {
         smooth(a * t)
@@ -223,14 +219,27 @@ pub fn double_smooth(t: f64) -> f64 {
 }
 
 pub fn wiggle(t: f64, wiggles: f64) -> f64 {
-    if !(wiggles * PI).is_finite() {
-        return 0.0;
-    }
-    there_and_back(t) * (wiggles * PI * t).sin()
+    there_and_back(t) * (valid_wiggles(wiggles) * PI * t).sin()
 }
 
 pub fn lingering(t: f64) -> f64 {
     (t / 0.8).min(1.0)
+}
+
+fn valid_pause_ratio(pause_ratio: f64) -> f64 {
+    if (0.0..1.0).contains(&pause_ratio) {
+        pause_ratio
+    } else {
+        0.0
+    }
+}
+
+fn valid_wiggles(wiggles: f64) -> f64 {
+    if (wiggles * PI).is_finite() {
+        wiggles
+    } else {
+        0.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -305,6 +314,45 @@ impl Easing {
             Easing::DoubleSmooth => double_smooth(t),
             Easing::Wiggle { wiggles } => wiggle(t, *wiggles),
             Easing::Lingering => lingering(t),
+        }
+    }
+
+    pub fn effective(self) -> Easing {
+        match self {
+            Easing::ThereAndBackPause { pause_ratio } => Easing::ThereAndBackPause {
+                pause_ratio: valid_pause_ratio(pause_ratio),
+            },
+            Easing::Wiggle { wiggles } => Easing::Wiggle {
+                wiggles: valid_wiggles(wiggles),
+            },
+            Easing::Linear
+            | Easing::Smooth
+            | Easing::InSine
+            | Easing::OutSine
+            | Easing::InOutSine
+            | Easing::InQuad
+            | Easing::OutQuad
+            | Easing::InOutQuad
+            | Easing::InCubic
+            | Easing::OutCubic
+            | Easing::InOutCubic
+            | Easing::InExpo
+            | Easing::OutExpo
+            | Easing::InOutExpo
+            | Easing::InBack
+            | Easing::OutBack
+            | Easing::InOutBack
+            | Easing::InElastic
+            | Easing::OutElastic
+            | Easing::InOutElastic
+            | Easing::InBounce
+            | Easing::OutBounce
+            | Easing::InOutBounce
+            | Easing::ThereAndBack
+            | Easing::RushInto
+            | Easing::RushFrom
+            | Easing::DoubleSmooth
+            | Easing::Lingering => self,
         }
     }
 }

@@ -34,6 +34,18 @@ fn invalid_seconds_become_zero() {
 }
 
 #[test]
+fn effective_duration_and_delay_are_the_seconds_the_engine_plays() {
+    let valid = animation(2.5, 0.5);
+    assert_eq!(valid.effective_duration(), 2.5);
+    assert_eq!(valid.effective_delay(), 0.5);
+    for (seconds, effective) in [(-1.0, 0.0), (f64::NAN, 0.0), (1e300, MAX_SECONDS)] {
+        let odd = animation(seconds, seconds);
+        assert_eq!(odd.effective_duration(), effective, "{seconds}");
+        assert_eq!(odd.effective_delay(), effective, "{seconds}");
+    }
+}
+
+#[test]
 fn step_lasts_as_long_as_its_longest_animation_plus_its_pause() {
     assert_eq!(step(vec![animation(6.0, 0.0)], 1.0).duration(), 7.0);
     let longest_wins = step(
@@ -47,6 +59,14 @@ fn step_lasts_as_long_as_its_longest_animation_plus_its_pause() {
     assert_eq!(longest_wins.duration(), 5.0);
     let delay_counts = step(vec![animation(4.0, 0.0), animation(1.0, 3.5)], 0.0);
     assert_eq!(delay_counts.duration(), 4.5);
+}
+
+#[test]
+fn animation_duration_leaves_out_the_pause() {
+    let delayed = step(vec![animation(4.0, 0.0), animation(1.0, 3.5)], 2.0);
+    assert_eq!(delayed.animation_duration(), 4.5);
+    assert_eq!(delayed.duration(), 6.5);
+    assert_eq!(step(Vec::new(), 1.0).animation_duration(), 0.0);
 }
 
 #[test]

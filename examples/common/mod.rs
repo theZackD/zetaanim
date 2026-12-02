@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod tusi;
+
 use std::{
     io::{self, ErrorKind},
     path::Path,
@@ -10,8 +12,8 @@ use zl_export::{Video, frame_count, frame_time};
 use zl_primitives::Color;
 use zl_render::render;
 use zl_scene::{
-    BinaryOp, BuiltInFn, Callee, Construction, Expr, LineStyle, Object, ObjectId, ObjectStyle,
-    Origin, Property, Scene, Value,
+    BinaryOp, BuiltInFn, Callee, Canvas, CanvasFormat, Construction, Expr, LineStyle, Object,
+    ObjectId, ObjectStyle, Origin, Property, Scene, Value,
 };
 
 pub const BLUE: Color = Color {
@@ -48,6 +50,28 @@ pub const GRAY: Color = Color {
     b: 170,
     a: 255,
 };
+
+pub const BLACK: Color = Color {
+    r: 0,
+    g: 0,
+    b: 0,
+    a: 255,
+};
+
+pub const WHITE: Color = Color {
+    r: 255,
+    g: 255,
+    b: 255,
+    a: 255,
+};
+
+pub fn night_canvas() -> Canvas {
+    Canvas {
+        format: CanvasFormat::Landscape,
+        background: BLACK,
+        foreground: WHITE,
+    }
+}
 
 pub fn object(name: &str, construction: Construction, style: ObjectStyle) -> Object {
     Object {
@@ -365,4 +389,14 @@ pub fn export_video(scene: &Scene, file_name: &str, short_side: u32, fps: u32) -
     video.finish()?;
     println!("{}", path.display());
     Ok(())
+}
+
+pub fn save_and_export(scene: &Scene, name: &str) -> io::Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("{name}.zl"));
+    scene.save(&path)?;
+    println!("{}", path.display());
+    let loaded = Scene::load(&path)?;
+    export_video(&loaded, &format!("{name}.mp4"), 720, 60)
 }

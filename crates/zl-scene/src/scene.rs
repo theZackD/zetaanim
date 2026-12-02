@@ -142,6 +142,10 @@ impl Scene {
         self.canvas
     }
 
+    pub fn set_canvas(&mut self, canvas: Canvas) {
+        self.canvas = canvas;
+    }
+
     pub fn active_camera(&self) -> Option<ObjectId> {
         self.active_camera
     }
@@ -163,6 +167,10 @@ impl Scene {
             }
         }
         Camera::default()
+    }
+
+    pub fn timeline(&self) -> &Timeline {
+        &self.timeline
     }
 
     pub fn add_step(&mut self, step: Step) {

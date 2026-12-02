@@ -28,16 +28,29 @@ pub struct Timeline {
     pub steps: Vec<Step>,
 }
 
+impl Animation {
+    pub fn effective_duration(&self) -> f64 {
+        valid_seconds(self.duration)
+    }
+
+    pub fn effective_delay(&self) -> f64 {
+        valid_seconds(self.delay)
+    }
+}
+
 impl Step {
-    pub fn duration(&self) -> f64 {
+    pub fn animation_duration(&self) -> f64 {
         let mut longest: f64 = 0.0;
 
         for animation in &self.animations {
-            longest =
-                longest.max(valid_seconds(animation.delay) + valid_seconds(animation.duration))
+            longest = longest.max(animation.effective_delay() + animation.effective_duration())
         }
 
-        longest + valid_seconds(self.pause)
+        longest
+    }
+
+    pub fn duration(&self) -> f64 {
+        self.animation_duration() + valid_seconds(self.pause)
     }
 }
 
@@ -58,7 +71,7 @@ impl Timeline {
 
         for step in &self.steps {
             for animation in &step.animations {
-                let start = step_start + valid_seconds(animation.delay);
+                let start = step_start + animation.effective_delay();
                 if start <= time {
                     start_anim.push((start, animation));
                 }
@@ -73,7 +86,7 @@ impl Timeline {
             let w =
                 animation
                     .easing
-                    .apply(progression(time, start, valid_seconds(animation.duration)));
+                    .apply(progression(time, start, animation.effective_duration()));
             res.push((animation, w));
         }
         res

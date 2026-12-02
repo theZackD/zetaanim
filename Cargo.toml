@@ -29,3 +29,6 @@ egui_dock = "0.22"
 raw-window-handle = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSToolbar"] }
+
+[profile.dev.package."*"]
+opt-level = 3

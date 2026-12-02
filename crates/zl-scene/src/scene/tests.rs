@@ -1275,9 +1275,32 @@ fn graph_without_anything_to_draw_produces_no_primitive() {
 }
 
 #[test]
+fn set_canvas_replaces_the_whole_canvas() {
+    let mut scene = Scene::new();
+    let canvas = crate::Canvas {
+        format: crate::CanvasFormat::Square,
+        background: Color {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 255,
+        },
+        foreground: Color {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        },
+    };
+    assert_ne!(scene.canvas(), canvas);
+    scene.set_canvas(canvas);
+    assert_eq!(scene.canvas(), canvas);
+}
+
+#[test]
 fn add_step_appends_to_the_timeline() {
     let mut scene = Scene::new();
-    assert!(scene.timeline.steps.is_empty());
+    assert!(scene.timeline().steps.is_empty());
     let wait = Step {
         animations: Vec::new(),
         pause: 1.0,
@@ -1288,7 +1311,7 @@ fn add_step_appends_to_the_timeline() {
     };
     scene.add_step(wait.clone());
     scene.add_step(longer_wait.clone());
-    assert_eq!(scene.timeline.steps, vec![wait, longer_wait]);
+    assert_eq!(scene.timeline().steps, vec![wait, longer_wait]);
 }
 
 fn animate(object: u64, property: Property, to: Value, duration: f64) -> Animation {
