@@ -1,10 +1,18 @@
 use eframe::egui;
 use egui::{Color32, Rect, TextureHandle, TextureOptions};
-use zl_scene::Scene;
+use zl_scene::History;
 
 pub struct Viewport {
     texture: Option<TextureHandle>,
-    rendered: Option<(f64, u32, u32)>,
+    rendered: Option<Rendered>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Rendered {
+    time: f64,
+    width: u32,
+    height: u32,
+    revision: u64,
 }
 
 impl Viewport {
@@ -16,7 +24,8 @@ impl Viewport {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, viewport: &mut Viewport, scene: &Scene, time: f64) {
+pub fn show(ui: &mut egui::Ui, viewport: &mut Viewport, history: &History, time: f64) {
+    let scene = history.scene();
     let canvas = scene.canvas();
     let canvas_width = canvas.format.width() as f32;
     let canvas_height = canvas.format.height() as f32;
@@ -36,7 +45,13 @@ pub fn show(ui: &mut egui::Ui, viewport: &mut Viewport, scene: &Scene, time: f64
     if width == 0 || height == 0 {
         return;
     }
-    if viewport.rendered != Some((time, width, height)) {
+    let wanted = Rendered {
+        time,
+        width,
+        height,
+        revision: history.revision(),
+    };
+    if viewport.rendered != Some(wanted) {
         let evaluated = scene.evaluate(time);
         let primitives = scene.primitives(&evaluated);
         let image = zl_render::render(
@@ -58,7 +73,7 @@ pub fn show(ui: &mut egui::Ui, viewport: &mut Viewport, scene: &Scene, time: f64
                     viewport.texture = Some(texture);
                 }
             }
-            viewport.rendered = Some((time, width, height));
+            viewport.rendered = Some(wanted);
         }
     }
 

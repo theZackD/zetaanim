@@ -10,14 +10,3 @@ pub enum Panel {
     Inspector,
     Timeline,
 }
-
-impl Panel {
-    pub fn title(self) -> &'static str {
-        match self {
-            Panel::Scene => "Scène",
-            Panel::Viewport => "Aperçu",
-            Panel::Inspector => "Inspecteur",
-            Panel::Timeline => "Timeline",
-        }
-    }
-}

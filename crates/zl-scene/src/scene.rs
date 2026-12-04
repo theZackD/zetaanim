@@ -1,7 +1,10 @@
+mod apply;
+mod defects;
+mod deletion;
 mod file;
 use crate::{
-    Animation, Camera, Canvas, Construction, EvalContext, Expr, Object, ObjectId, ObjectValue,
-    Step, Timeline,
+    Animation, Camera, Canvas, CommandError, Construction, EvalContext, Expr, Object, ObjectId,
+    ObjectValue, Step, Timeline,
     draw::{LAYER_COUNT, draw_layer, object_primitive},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,6 +36,15 @@ impl Scene {
         self.next_id += 1;
         self.objects.insert(obj_id, object);
         obj_id
+    }
+
+    pub fn reserve_id(&mut self) -> Result<ObjectId, CommandError> {
+        if self.next_id >= file::ID_LIMIT {
+            return Err(CommandError::IdsExhausted);
+        }
+        let id = ObjectId(self.next_id);
+        self.next_id += 1;
+        Ok(id)
     }
 
     pub fn get(&self, obj_id: ObjectId) -> Option<&Object> {

@@ -1,0 +1,254 @@
+use crate::panels::Panel;
+use zl_scene::{Easing, Property, Value};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Language {
+    English,
+    French,
+}
+
+impl Language {
+    pub const ALL: [Language; 2] = [Language::English, Language::French];
+
+    pub fn initial(saved: Option<&str>, system: Option<&str>) -> Language {
+        let saved = saved.and_then(Language::from_code);
+        let system = system.and_then(Language::from_code);
+        saved.or(system).unwrap_or(Language::English)
+    }
+
+    pub fn from_code(code: &str) -> Option<Language> {
+        let primary = code.split(['-', '_']).next()?;
+        Language::ALL
+            .into_iter()
+            .find(|language| primary.eq_ignore_ascii_case(language.code()))
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::English => "en",
+            Language::French => "fr",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Language::English => "English",
+            Language::French => "Français",
+        }
+    }
+
+    pub fn panel(self, panel: Panel) -> &'static str {
+        match self {
+            Language::English => match panel {
+                Panel::Scene => "Scene",
+                Panel::Viewport => "Preview",
+                Panel::Inspector => "Inspector",
+                Panel::Timeline => "Timeline",
+            },
+            Language::French => match panel {
+                Panel::Scene => "Scène",
+                Panel::Viewport => "Aperçu",
+                Panel::Inspector => "Inspecteur",
+                Panel::Timeline => "Timeline",
+            },
+        }
+    }
+
+    pub fn untitled(self) -> &'static str {
+        match self {
+            Language::English => "Untitled",
+            Language::French => "Sans titre",
+        }
+    }
+
+    pub fn undo(self) -> &'static str {
+        match self {
+            Language::English => "Undo",
+            Language::French => "Annuler",
+        }
+    }
+
+    pub fn redo(self) -> &'static str {
+        match self {
+            Language::English => "Redo",
+            Language::French => "Rétablir",
+        }
+    }
+
+    pub fn step(self, number: usize) -> String {
+        match self {
+            Language::English => format!("Step {number}"),
+            Language::French => format!("Étape {number}"),
+        }
+    }
+
+    pub fn step_of(self, number: usize, count: usize) -> String {
+        match self {
+            Language::English => format!("Step {number} of {count}"),
+            Language::French => format!("Étape {number} sur {count}"),
+        }
+    }
+
+    pub fn pause(self) -> &'static str {
+        match self {
+            Language::English => "pause",
+            Language::French => "pause",
+        }
+    }
+
+    pub fn after(self, seconds: f64) -> String {
+        let seconds = self.number(seconds);
+        match self {
+            Language::English => format!("after {seconds} s"),
+            Language::French => format!("après {seconds} s"),
+        }
+    }
+
+    pub fn property(self, property: Property) -> Option<&'static str> {
+        match self {
+            Language::English => match property {
+                Property::Value => None,
+                Property::Position => Some("position"),
+                Property::Start => Some("start"),
+                Property::End => Some("end"),
+                Property::Center => Some("center"),
+                Property::Radius => Some("radius"),
+                Property::Extent => Some("extent"),
+            },
+            Language::French => match property {
+                Property::Value => None,
+                Property::Position => Some("position"),
+                Property::Start => Some("début"),
+                Property::End => Some("fin"),
+                Property::Center => Some("centre"),
+                Property::Radius => Some("rayon"),
+                Property::Extent => Some("étendue"),
+            },
+        }
+    }
+
+    pub fn easing(self, easing: Easing) -> String {
+        let label = match self {
+            Language::English => match easing {
+                Easing::Linear => "Linear",
+                Easing::Smooth => "Smooth",
+                Easing::InSine => "Sine: in",
+                Easing::OutSine => "Sine: out",
+                Easing::InOutSine => "Sine: in and out",
+                Easing::InQuad => "Quadratic: in",
+                Easing::OutQuad => "Quadratic: out",
+                Easing::InOutQuad => "Quadratic: in and out",
+                Easing::InCubic => "Cubic: in",
+                Easing::OutCubic => "Cubic: out",
+                Easing::InOutCubic => "Cubic: in and out",
+                Easing::InExpo => "Exponential: in",
+                Easing::OutExpo => "Exponential: out",
+                Easing::InOutExpo => "Exponential: in and out",
+                Easing::InBack => "Back: in",
+                Easing::OutBack => "Back: out",
+                Easing::InOutBack => "Back: in and out",
+                Easing::InElastic => "Elastic: in",
+                Easing::OutElastic => "Elastic: out",
+                Easing::InOutElastic => "Elastic: in and out",
+                Easing::InBounce => "Bounce: in",
+                Easing::OutBounce => "Bounce: out",
+                Easing::InOutBounce => "Bounce: in and out",
+                Easing::ThereAndBack => "There and back",
+                Easing::ThereAndBackPause { pause_ratio } => {
+                    let percent = self.number(pause_ratio * 100.0);
+                    return format!("There and back with pause ({percent}%)");
+                }
+                Easing::RushInto => "Rush into",
+                Easing::RushFrom => "Rush from",
+                Easing::DoubleSmooth => "Double smooth",
+                Easing::Wiggle { wiggles } => {
+                    let count = self.number(wiggles);
+                    let unit = if count == "1" { "time" } else { "times" };
+                    return format!("Wiggle ({count} {unit})");
+                }
+                Easing::Lingering => "Lingering",
+            },
+            Language::French => match easing {
+                Easing::Linear => "Linéaire",
+                Easing::Smooth => "Doux",
+                Easing::InSine => "Sinus : entrée",
+                Easing::OutSine => "Sinus : sortie",
+                Easing::InOutSine => "Sinus : entrée et sortie",
+                Easing::InQuad => "Quadratique : entrée",
+                Easing::OutQuad => "Quadratique : sortie",
+                Easing::InOutQuad => "Quadratique : entrée et sortie",
+                Easing::InCubic => "Cubique : entrée",
+                Easing::OutCubic => "Cubique : sortie",
+                Easing::InOutCubic => "Cubique : entrée et sortie",
+                Easing::InExpo => "Exponentielle : entrée",
+                Easing::OutExpo => "Exponentielle : sortie",
+                Easing::InOutExpo => "Exponentielle : entrée et sortie",
+                Easing::InBack => "Recul : entrée",
+                Easing::OutBack => "Recul : sortie",
+                Easing::InOutBack => "Recul : entrée et sortie",
+                Easing::InElastic => "Élastique : entrée",
+                Easing::OutElastic => "Élastique : sortie",
+                Easing::InOutElastic => "Élastique : entrée et sortie",
+                Easing::InBounce => "Rebond : entrée",
+                Easing::OutBounce => "Rebond : sortie",
+                Easing::InOutBounce => "Rebond : entrée et sortie",
+                Easing::ThereAndBack => "Aller-retour",
+                Easing::ThereAndBackPause { pause_ratio } => {
+                    let percent = self.number(pause_ratio * 100.0);
+                    return format!("Aller-retour avec pause ({percent} %)");
+                }
+                Easing::RushInto => "Élan vers",
+                Easing::RushFrom => "Élan depuis",
+                Easing::DoubleSmooth => "Double doux",
+                Easing::Wiggle { wiggles } => {
+                    let count = self.number(wiggles);
+                    return format!("Tremblement ({count} fois)");
+                }
+                Easing::Lingering => "Lent à partir",
+            },
+        };
+        label.to_string()
+    }
+
+    pub fn number(self, value: f64) -> String {
+        let text = format!("{value:.2}");
+        let text = text.trim_end_matches('0').trim_end_matches('.');
+        let text = if text == "-0" { "0" } else { text };
+        self.decimal_separator(text)
+    }
+
+    pub fn fixed(self, value: f64, decimals: usize) -> String {
+        self.decimal_separator(&format!("{value:.decimals$}"))
+    }
+
+    pub fn value(self, value: &Value) -> String {
+        let separator = match self {
+            Language::English => ", ",
+            Language::French => " ; ",
+        };
+        match value {
+            Value::Real(real) => self.number(*real),
+            Value::Complex(z) if z.im < 0.0 => {
+                format!("{} − {} i", self.number(z.re), self.number(-z.im))
+            }
+            Value::Complex(z) => format!("{} + {} i", self.number(z.re), self.number(z.im)),
+            Value::Vector(v) if v.z != 0.0 => format!(
+                "({}{separator}{}{separator}{})",
+                self.number(v.x),
+                self.number(v.y),
+                self.number(v.z)
+            ),
+            Value::Vector(v) => format!("({}{separator}{})", self.number(v.x), self.number(v.y)),
+        }
+    }
+
+    fn decimal_separator(self, text: &str) -> String {
+        match self {
+            Language::English => text.to_string(),
+            Language::French => text.replace('.', ","),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

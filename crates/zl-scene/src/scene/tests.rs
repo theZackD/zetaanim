@@ -30,6 +30,23 @@ fn add_returns_distinct_ids() {
 }
 
 #[test]
+fn reserved_ids_follow_each_other() {
+    let mut scene = Scene::new();
+    assert_eq!(scene.reserve_id(), Ok(ObjectId(0)));
+    assert_eq!(scene.reserve_id(), Ok(ObjectId(1)));
+    assert_eq!(scene.next_id, 2);
+}
+
+#[test]
+fn the_last_id_below_the_limit_is_reserved_then_none() {
+    let mut scene = Scene::new();
+    scene.next_id = file::ID_LIMIT - 1;
+    assert_eq!(scene.reserve_id(), Ok(ObjectId(file::ID_LIMIT - 1)));
+    assert_eq!(scene.reserve_id(), Err(CommandError::IdsExhausted));
+    assert_eq!(scene.next_id, file::ID_LIMIT);
+}
+
+#[test]
 fn get_returns_added_object() {
     let mut scene = Scene::new();
     let id = scene.add(point("A", 2.0, 3.0));

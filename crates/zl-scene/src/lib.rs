@@ -1,9 +1,11 @@
 mod builtin;
 mod camera;
 mod canvas;
+mod command;
 mod draw;
 mod eval;
 mod expr;
+mod history;
 mod id;
 mod object;
 mod scene;
@@ -13,8 +15,10 @@ mod value;
 
 pub use camera::*;
 pub use canvas::*;
+pub use command::*;
 pub use eval::*;
 pub use expr::*;
+pub use history::*;
 pub use id::*;
 pub use object::*;
 pub use scene::*;

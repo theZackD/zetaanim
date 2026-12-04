@@ -1,8 +1,12 @@
+use crate::document::Document;
+use crate::language::Language;
 use crate::panels::Panel;
 use eframe::egui;
 use egui_dock::{DockArea, DockState, NodeIndex};
 use std::path::PathBuf;
 use zl_scene::Scene;
+mod document;
+mod language;
 #[cfg(target_os = "macos")]
 mod mac_titlebar;
 mod panels;
@@ -10,42 +14,75 @@ mod playback;
 mod theme;
 mod top_bar;
 
+const LANGUAGE_KEY: &str = "language";
+
 struct EditorApp {
     dock: DockState<Panel>,
     theme: theme::Theme,
     top_bar_height: f32,
     logo: Option<egui::TextureHandle>,
-    file_name: String,
     panels: Panels,
 }
 
 struct Panels {
-    scene: Scene,
+    document: Document,
+    language: Language,
     accent: egui::Stroke,
     timeline_style: theme::TimelineStyle,
-    viewport: panels::viewport::Viewport,
-    playback: playback::Playback,
 }
 
 impl eframe::App for EditorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let duration = self.panels.scene.duration();
+        let document = &mut self.panels.document;
+        if !ctx.text_edit_focused() {
+            if ctx.input_mut(|i| i.consume_shortcut(&top_bar::REDO)) {
+                document.redo();
+            } else if ctx.input_mut(|i| i.consume_shortcut(&top_bar::UNDO)) {
+                document.undo();
+            }
+        }
+        let duration = document.history.scene().duration();
         if !ctx.text_edit_focused()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space))
         {
-            self.panels.playback.toggle(duration);
+            document.playback.toggle(duration);
         }
-        if self.panels.playback.playing() {
+        if document.playback.playing() {
             let dt = ctx.input(|i| i.stable_dt);
-            self.panels.playback.advance(f64::from(dt), duration);
+            document.playback.advance(f64::from(dt), duration);
             ctx.request_repaint();
         }
         let logo = top_bar::Logo {
             texture: self.logo.as_ref(),
             height: self.theme.logo_height(),
         };
-        top_bar::show(ui, self.top_bar_height, logo, &self.file_name);
+        let document = &mut self.panels.document;
+        let file_name = match &document.file_name {
+            Some(name) => name.as_str(),
+            None => self.panels.language.untitled(),
+        };
+        let history = top_bar::HistoryState {
+            can_undo: document.history.can_undo(),
+            can_redo: document.history.can_redo(),
+        };
+        let before = self.panels.language;
+        let action = top_bar::show(
+            ui,
+            self.top_bar_height,
+            logo,
+            file_name,
+            history,
+            &mut self.panels.language,
+        );
+        match action {
+            Some(top_bar::Action::Undo) => document.undo(),
+            Some(top_bar::Action::Redo) => document.redo(),
+            None => {}
+        }
+        if self.panels.language != before {
+            ctx.request_repaint();
+        }
         let style = self.theme.dock_style(ui.style());
         self.panels.accent = self.theme.tab_accent();
         self.panels.timeline_style = self.theme.timeline_style();
@@ -56,10 +93,14 @@ impl eframe::App for EditorApp {
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut self.panels);
     }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string(LANGUAGE_KEY, self.panels.language.code().to_string());
+    }
 }
 
 impl EditorApp {
-    fn new(cc: &eframe::CreationContext, scene: Scene, file_name: String) -> Self {
+    fn new(cc: &eframe::CreationContext, scene: Scene, file_name: Option<String>) -> Self {
         let theme = theme::Theme::classic();
         theme.apply(&cc.egui_ctx);
         #[cfg(target_os = "macos")]
@@ -67,24 +108,27 @@ impl EditorApp {
         #[cfg(not(target_os = "macos"))]
         let top_bar_height = theme.top_bar_height();
         let logo = load_logo(&cc.egui_ctx, theme.logo());
+        let saved = cc
+            .storage
+            .and_then(|storage| storage.get_string(LANGUAGE_KEY));
+        let system = sys_locale::get_locale();
+        let language = Language::initial(saved.as_deref(), system.as_deref());
         let mut dock = DockState::new(vec![Panel::Viewport]);
         let tree = dock.main_surface_mut();
         let [top, _] = tree.split_below(NodeIndex::root(), 0.69, vec![Panel::Timeline]);
         let [center, _] = tree.split_left(top, 0.18, vec![Panel::Scene]);
         tree.split_right(center, 0.73, vec![Panel::Inspector]);
         let panels = Panels {
-            scene,
+            document: Document::new(scene, file_name),
+            language,
             accent: theme.tab_accent(),
             timeline_style: theme.timeline_style(),
-            viewport: panels::viewport::Viewport::new(),
-            playback: playback::Playback::new(),
         };
         EditorApp {
             dock,
             theme,
             top_bar_height,
             logo,
-            file_name,
             panels,
         }
     }
@@ -98,7 +142,7 @@ impl egui_dock::TabViewer for Panels {
     }
 
     fn title(&mut self, tab: &mut Panel) -> egui::WidgetText {
-        egui::RichText::new(tab.title())
+        egui::RichText::new(self.language.panel(*tab))
             .family(theme::strong_family())
             .into()
     }
@@ -114,15 +158,28 @@ impl egui_dock::TabViewer for Panels {
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Panel) {
         match tab {
-            Panel::Scene => panels::scene::show(ui),
+            Panel::Scene => panels::scene::show(ui, self.language),
             Panel::Viewport => {
-                panels::viewport::show(ui, &mut self.viewport, &self.scene, self.playback.time())
+                let document = &mut self.document;
+                panels::viewport::show(
+                    ui,
+                    &mut document.viewport,
+                    &document.history,
+                    document.playback.time(),
+                )
             }
-            Panel::Inspector => panels::inspector::show(ui),
+            Panel::Inspector => panels::inspector::show(ui, self.language),
             Panel::Timeline => {
-                let before = self.playback.time();
-                panels::timeline::show(ui, &mut self.playback, &self.scene, &self.timeline_style);
-                if self.playback.time() != before {
+                let document = &mut self.document;
+                let before = document.playback.time();
+                panels::timeline::show(
+                    ui,
+                    &mut document.playback,
+                    document.history.scene(),
+                    &self.timeline_style,
+                    self.language,
+                );
+                if document.playback.time() != before {
                     ui.ctx().request_repaint();
                 }
             }
@@ -155,6 +212,7 @@ pub fn run(file: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
     }
     let options = eframe::NativeOptions {
         viewport,
+        persist_window: false,
         ..Default::default()
     };
     eframe::run_native(
@@ -165,13 +223,9 @@ pub fn run(file: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn file_name(file: &Option<PathBuf>) -> String {
-    if let Some(path) = file
-        && let Some(name) = path.file_name()
-    {
-        return name.to_string_lossy().into_owned();
-    }
-    "Sans titre".to_string()
+fn file_name(file: &Option<PathBuf>) -> Option<String> {
+    let name = file.as_ref()?.file_name()?;
+    Some(name.to_string_lossy().into_owned())
 }
 
 fn load_logo(ctx: &egui::Context, png: &[u8]) -> Option<egui::TextureHandle> {

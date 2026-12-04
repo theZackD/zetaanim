@@ -5,8 +5,9 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-eframe = { workspace = true }
+eframe = { workspace = true, features = ["persistence"] }
 egui_dock = { workspace = true }
+sys-locale = { workspace = true }
 zl-render = { path = "../zl-render" }
 zl-scene = { path = "../zl-scene" }
 

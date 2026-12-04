@@ -11,7 +11,7 @@ use crate::{Canvas, Construction, Object, ObjectId, ObjectStyle, Origin, Scene, 
 pub const FORMAT_VERSION: u32 = 0;
 pub const MAX_EXPR_DEPTH: usize = 50;
 const RON_RECURSION_LIMIT: usize = 6 * MAX_EXPR_DEPTH + 50;
-const ID_LIMIT: u64 = 1 << 53;
+pub(super) const ID_LIMIT: u64 = 1 << 53;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

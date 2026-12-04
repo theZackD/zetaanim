@@ -1,8 +1,9 @@
+use crate::language::Language;
 use crate::playback::Playback;
 use crate::theme::{TimelineStyle, strong_family};
 use eframe::egui;
 use egui::{Color32, Pos2, Rect};
-use zl_scene::{Animation, Easing, Property, Scene, Step, Value};
+use zl_scene::{Animation, Scene, Step};
 
 const SIDE_MARGIN: f32 = 22.0;
 const RULER_HEIGHT: f32 = 28.0;
@@ -31,11 +32,17 @@ enum Icon {
     ToStart,
 }
 
-pub fn show(ui: &mut egui::Ui, playback: &mut Playback, scene: &Scene, style: &TimelineStyle) {
+pub fn show(
+    ui: &mut egui::Ui,
+    playback: &mut Playback,
+    scene: &Scene,
+    style: &TimelineStyle,
+    language: Language,
+) {
     let steps = &scene.timeline().steps;
     let duration = scene.duration();
     let current = current_step(steps, playback.time());
-    transport(ui, playback, scene, current, style, duration);
+    transport(ui, playback, scene, current, style, duration, language);
     let (track, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
     let area = track.rect.shrink2(egui::vec2(SIDE_MARGIN, 0.0));
     if area.width() <= 0.0 || duration <= 0.0 {
@@ -50,7 +57,7 @@ pub fn show(ui: &mut egui::Ui, playback: &mut Playback, scene: &Scene, style: &T
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
 
-    draw_ruler(&painter, area, duration, px_per_second, style);
+    draw_ruler(&painter, area, duration, px_per_second, style, language);
 
     let mut start = 0.0;
     let mut animated = 0;
@@ -76,7 +83,7 @@ pub fn show(ui: &mut egui::Ui, playback: &mut Playback, scene: &Scene, style: &T
             color,
             active: index == current,
         };
-        draw_step(&painter, card, step, scene, style);
+        draw_step(&painter, card, step, scene, style, language);
         start = end;
     }
 
@@ -100,6 +107,7 @@ fn transport(
     current: usize,
     style: &TimelineStyle,
     duration: f64,
+    language: Language,
 ) {
     let size = egui::vec2(ui.available_width(), TRANSPORT_HEIGHT);
     let (strip, _) = ui.allocate_exact_size(size, egui::Sense::hover());
@@ -151,12 +159,13 @@ fn transport(
     }
 
     let time_font = egui::FontId::monospace(12.5);
-    let widest = format!("{} s / {} s", seconds(duration), seconds(duration));
+    let total = language.fixed(duration, 2);
+    let widest = format!("{total} s / {total} s");
     let time_width = painter
         .layout_no_wrap(widest, time_font.clone(), style.text)
         .size()
         .x;
-    let time_text = format!("{} s / {} s", seconds(playback.time()), seconds(duration));
+    let time_text = format!("{} s / {total} s", language.fixed(playback.time(), 2));
     painter.text(
         egui::pos2(start_rect.right() + 10.0, middle),
         egui::Align2::LEFT_CENTER,
@@ -170,10 +179,9 @@ fn transport(
     let steps = &scene.timeline().steps;
     if let Some(step) = steps.get(current) {
         let step_text = format!(
-            "Étape {} sur {} · {}",
-            current + 1,
-            steps.len(),
-            summary(step, scene)
+            "{} · {}",
+            language.step_of(current + 1, steps.len()),
+            summary(step, scene, language)
         );
         painter.text(
             egui::pos2(separator + 14.0, middle),
@@ -224,6 +232,7 @@ fn draw_step(
     step: &Step,
     scene: &Scene,
     style: &TimelineStyle,
+    language: Language,
 ) {
     let Card {
         rect: card,
@@ -245,10 +254,9 @@ fn draw_step(
     let inside = painter.with_clip_rect(card.shrink(1.0));
     let room = card.width() - 2.0 * CARD_PADDING;
     let title_font = egui::FontId::new(12.0, strong_family());
-    let full_title =
-        inside.layout_no_wrap(format!("Étape {number}"), title_font.clone(), style.text);
+    let full_title = inside.layout_no_wrap(language.step(number), title_font.clone(), style.text);
     let duration = inside.layout_no_wrap(
-        format!("{} s", seconds_short(step.duration())),
+        format!("{} s", language.fixed(step.duration(), 1)),
         egui::FontId::monospace(12.0),
         style.muted,
     );
@@ -281,7 +289,7 @@ fn draw_step(
         let text_font = egui::FontId::proportional(12.0);
         let mut chip_top = card.top() + 28.0;
         for animation in &step.animations {
-            let chip = chip_text(animation, scene);
+            let chip = chip_text(animation, scene, language);
             let galley = inside.layout_no_wrap(chip, text_font.clone(), style.text);
             let chip_rect = Rect::from_min_max(
                 egui::pos2(card.left() + CARD_PADDING, chip_top),
@@ -327,14 +335,6 @@ fn draw_step(
     }
 }
 
-fn seconds(value: f64) -> String {
-    format!("{value:.2}").replace('.', ",")
-}
-
-fn seconds_short(value: f64) -> String {
-    format!("{value:.1}").replace('.', ",")
-}
-
 fn current_step(steps: &[Step], time: f64) -> usize {
     let mut start = 0.0;
     for (index, step) in steps.iter().enumerate() {
@@ -347,119 +347,47 @@ fn current_step(steps: &[Step], time: f64) -> usize {
     steps.len().saturating_sub(1)
 }
 
-fn summary(step: &Step, scene: &Scene) -> String {
+fn summary(step: &Step, scene: &Scene, language: Language) -> String {
     if step.animations.is_empty() {
-        return "pause".to_string();
+        return language.pause().to_string();
     }
     let mut parts = Vec::new();
     for animation in &step.animations {
         parts.push(format!(
             "{} → {}",
-            target(animation, scene),
-            value_text(&animation.to)
+            target(animation, scene, language),
+            language.value(&animation.to)
         ));
     }
     parts.join(", ")
 }
 
-fn chip_text(animation: &Animation, scene: &Scene) -> String {
+fn chip_text(animation: &Animation, scene: &Scene, language: Language) -> String {
     let mut text = format!(
         "{} → {} · {} s",
-        target(animation, scene),
-        value_text(&animation.to),
-        number(animation.effective_duration())
+        target(animation, scene, language),
+        language.value(&animation.to),
+        language.number(animation.effective_duration())
     );
     let delay = animation.effective_delay();
     if delay > 0.0 {
-        text.push_str(&format!(" · après {} s", number(delay)));
+        text.push_str(&format!(" · {}", language.after(delay)));
     }
     text.push_str(&format!(
         " · {}",
-        easing_label(animation.easing.effective())
+        language.easing(animation.easing.effective())
     ));
     text
 }
 
-fn target(animation: &Animation, scene: &Scene) -> String {
+fn target(animation: &Animation, scene: &Scene, language: Language) -> String {
     let name = scene
         .get(animation.object)
         .map_or("?", |object| object.name.as_str());
-    match property_label(animation.property) {
+    match language.property(animation.property) {
         Some(property) => format!("{name} · {property}"),
         None => name.to_string(),
     }
-}
-
-fn property_label(property: Property) -> Option<&'static str> {
-    match property {
-        Property::Value => None,
-        Property::Position => Some("position"),
-        Property::Start => Some("début"),
-        Property::End => Some("fin"),
-        Property::Center => Some("centre"),
-        Property::Radius => Some("rayon"),
-        Property::Extent => Some("étendue"),
-    }
-}
-
-fn value_text(value: &Value) -> String {
-    match value {
-        Value::Real(real) => number(*real),
-        Value::Complex(z) if z.im < 0.0 => format!("{} − {} i", number(z.re), number(-z.im)),
-        Value::Complex(z) => format!("{} + {} i", number(z.re), number(z.im)),
-        Value::Vector(v) if v.z != 0.0 => {
-            format!("({} ; {} ; {})", number(v.x), number(v.y), number(v.z))
-        }
-        Value::Vector(v) => format!("({} ; {})", number(v.x), number(v.y)),
-    }
-}
-
-fn easing_label(easing: Easing) -> String {
-    let label = match easing {
-        Easing::Linear => "Linéaire",
-        Easing::Smooth => "Doux",
-        Easing::InSine => "Sinus : entrée",
-        Easing::OutSine => "Sinus : sortie",
-        Easing::InOutSine => "Sinus : entrée et sortie",
-        Easing::InQuad => "Quadratique : entrée",
-        Easing::OutQuad => "Quadratique : sortie",
-        Easing::InOutQuad => "Quadratique : entrée et sortie",
-        Easing::InCubic => "Cubique : entrée",
-        Easing::OutCubic => "Cubique : sortie",
-        Easing::InOutCubic => "Cubique : entrée et sortie",
-        Easing::InExpo => "Exponentielle : entrée",
-        Easing::OutExpo => "Exponentielle : sortie",
-        Easing::InOutExpo => "Exponentielle : entrée et sortie",
-        Easing::InBack => "Recul : entrée",
-        Easing::OutBack => "Recul : sortie",
-        Easing::InOutBack => "Recul : entrée et sortie",
-        Easing::InElastic => "Élastique : entrée",
-        Easing::OutElastic => "Élastique : sortie",
-        Easing::InOutElastic => "Élastique : entrée et sortie",
-        Easing::InBounce => "Rebond : entrée",
-        Easing::OutBounce => "Rebond : sortie",
-        Easing::InOutBounce => "Rebond : entrée et sortie",
-        Easing::ThereAndBack => "Aller-retour",
-        Easing::ThereAndBackPause { pause_ratio } => {
-            return format!(
-                "Aller-retour avec pause ({} %)",
-                number(pause_ratio * 100.0)
-            );
-        }
-        Easing::RushInto => "Élan vers",
-        Easing::RushFrom => "Élan depuis",
-        Easing::DoubleSmooth => "Double doux",
-        Easing::Wiggle { wiggles } => return format!("Tremblement ({} fois)", number(wiggles)),
-        Easing::Lingering => "Lent à partir",
-    };
-    label.to_string()
-}
-
-fn number(value: f64) -> String {
-    let text = format!("{value:.2}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    let text = if text == "-0" { "0" } else { text };
-    text.replace('.', ",")
 }
 
 fn draw_ruler(
@@ -468,6 +396,7 @@ fn draw_ruler(
     duration: f64,
     px_per_second: f32,
     style: &TimelineStyle,
+    language: Language,
 ) {
     let ruler_bottom = area.top() + RULER_HEIGHT;
     painter.hline(area.x_range(), ruler_bottom, (1.0, style.baseline));
@@ -489,7 +418,7 @@ fn draw_ruler(
             let label = if index == 0 {
                 "0 s".to_string()
             } else {
-                number(time)
+                language.number(time)
             };
             painter.text(
                 egui::pos2(x + 5.0, area.top() + 3.0),
