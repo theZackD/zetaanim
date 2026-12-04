@@ -5,6 +5,7 @@ pub struct History {
     undo: Vec<Command>,
     redo: Vec<Command>,
     revision: u64,
+    merging: bool,
 }
 
 impl History {
@@ -14,6 +15,7 @@ impl History {
             undo: Vec::new(),
             redo: Vec::new(),
             revision: 0,
+            merging: false,
         }
     }
 
@@ -38,6 +40,35 @@ impl History {
     }
 
     pub fn execute(&mut self, command: Command) -> Result<(), CommandError> {
+        self.merging = false;
+        let inverse = self.checked_apply(command)?;
+        self.undo.push(inverse);
+        self.redo.clear();
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn execute_merging(&mut self, command: Command) -> Result<(), CommandError> {
+        let inverse = self.checked_apply(command)?;
+        let merges = self.merging
+            && self
+                .undo
+                .last()
+                .is_some_and(|last| last.same_target(&inverse));
+        if !merges {
+            self.undo.push(inverse);
+            self.merging = true;
+        }
+        self.redo.clear();
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn close_merge(&mut self) {
+        self.merging = false;
+    }
+
+    fn checked_apply(&mut self, command: Command) -> Result<Command, CommandError> {
         let before = self.scene.defects();
         let inverse = self.scene.apply(command)?;
         if let Some(error) = self.scene.defects().new_since(&before) {
@@ -46,13 +77,11 @@ impl History {
                 .expect("the inverse of a command that just applied must apply");
             return Err(error);
         }
-        self.undo.push(inverse);
-        self.redo.clear();
-        self.revision += 1;
-        Ok(())
+        Ok(inverse)
     }
 
     pub fn undo(&mut self) -> bool {
+        self.merging = false;
         let moved = replay(&mut self.scene, &mut self.undo, &mut self.redo);
         if moved {
             self.revision += 1;
@@ -61,6 +90,7 @@ impl History {
     }
 
     pub fn redo(&mut self) -> bool {
+        self.merging = false;
         let moved = replay(&mut self.scene, &mut self.redo, &mut self.undo);
         if moved {
             self.revision += 1;

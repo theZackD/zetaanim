@@ -26,3 +26,4 @@ pub use style::*;
 pub use timeline::*;
 pub use value::*;
 pub use zl_math::Easing;
+pub use zl_primitives::Color;

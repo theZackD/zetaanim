@@ -13,6 +13,20 @@ pub enum Command {
     Group(Vec<Command>),
 }
 
+impl Command {
+    pub(crate) fn same_target(&self, other: &Command) -> bool {
+        match (self, other) {
+            (Command::SetCanvas(_), Command::SetCanvas(_)) => true,
+            (Command::SetActiveCamera(_), Command::SetActiveCamera(_)) => true,
+            (Command::ReplaceObject { id: a, .. }, Command::ReplaceObject { id: b, .. }) => a == b,
+            (Command::ReplaceStep { index: a, .. }, Command::ReplaceStep { index: b, .. }) => {
+                a == b
+            }
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandError {
     IdsExhausted,

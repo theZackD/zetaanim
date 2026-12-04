@@ -92,6 +92,9 @@ impl eframe::App for EditorApp {
             .show_close_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut self.panels);
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.panels.document.history.close_merge();
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -168,7 +171,7 @@ impl egui_dock::TabViewer for Panels {
                     document.playback.time(),
                 )
             }
-            Panel::Inspector => panels::inspector::show(ui, self.language),
+            Panel::Inspector => panels::inspector::show(ui, &mut self.document, self.language),
             Panel::Timeline => {
                 let document = &mut self.document;
                 let before = document.playback.time();

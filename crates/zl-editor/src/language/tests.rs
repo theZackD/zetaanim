@@ -141,6 +141,21 @@ fn a_single_wiggle_is_singular_in_english() {
 }
 
 #[test]
+fn canvas_settings_follow_the_language() {
+    assert_eq!(Language::French.canvas(), "Canevas");
+    assert_eq!(Language::English.background(), "Background");
+    assert_eq!(Language::French.foreground(), "Avant-plan");
+    assert_eq!(
+        Language::French.canvas_format(CanvasFormat::Square),
+        "Carré"
+    );
+    assert_eq!(
+        Language::English.canvas_format(CanvasFormat::Classic),
+        "Classic"
+    );
+}
+
+#[test]
 fn undo_and_redo_follow_the_language() {
     assert_eq!(Language::English.undo(), "Undo");
     assert_eq!(Language::French.undo(), "Annuler");

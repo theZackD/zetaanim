@@ -14,6 +14,13 @@ pub enum CanvasFormat {
 }
 
 impl CanvasFormat {
+    pub const ALL: [CanvasFormat; 4] = [
+        CanvasFormat::Landscape,
+        CanvasFormat::Portrait,
+        CanvasFormat::Classic,
+        CanvasFormat::Square,
+    ];
+
     pub fn width(&self) -> u32 {
         match self {
             CanvasFormat::Landscape => 1920,
@@ -63,12 +70,7 @@ impl Default for Canvas {
 
 #[cfg(test)]
 pub(crate) fn all_formats() -> [CanvasFormat; 4] {
-    let all = [
-        CanvasFormat::Landscape,
-        CanvasFormat::Portrait,
-        CanvasFormat::Classic,
-        CanvasFormat::Square,
-    ];
+    let all = CanvasFormat::ALL;
     for format in all {
         match format {
             CanvasFormat::Landscape

@@ -1,6 +1,6 @@
 use crate::panels::viewport::Viewport;
 use crate::playback::Playback;
-use zl_scene::{History, Scene};
+use zl_scene::{Command, CommandError, History, Scene};
 
 pub struct Document {
     pub history: History,
@@ -17,6 +17,18 @@ impl Document {
             viewport: Viewport::new(),
             playback: Playback::new(),
         }
+    }
+
+    pub fn execute(&mut self, command: Command) -> Result<(), CommandError> {
+        self.history.execute(command)?;
+        self.keep_time_in_scene();
+        Ok(())
+    }
+
+    pub fn execute_merging(&mut self, command: Command) -> Result<(), CommandError> {
+        self.history.execute_merging(command)?;
+        self.keep_time_in_scene();
+        Ok(())
     }
 
     pub fn undo(&mut self) {

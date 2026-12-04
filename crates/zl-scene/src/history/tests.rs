@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
-    Animation, Construction, Easing, Expr, Object, ObjectStyle, Origin, Property, Step, Value,
+    Animation, Canvas, CanvasFormat, Construction, Easing, Expr, Object, ObjectStyle, Origin,
+    Property, Step, Value,
 };
 
 fn number(name: &str, value: f64) -> Object {
@@ -51,6 +52,13 @@ fn assert_refused(history: &mut History, command: Command, error: CommandError) 
         "a refused command must not change the scene"
     );
     assert_eq!(history.revision(), revision);
+}
+
+fn canvas(format: CanvasFormat) -> Canvas {
+    Canvas {
+        format,
+        ..Canvas::default()
+    }
 }
 
 fn scene_with_a_cycle() -> Scene {
@@ -243,6 +251,67 @@ fn undoing_the_repair_of_a_cycle_is_never_refused() {
     assert!(history.undo());
     assert_eq!(*history.scene(), before);
     assert!(history.redo());
+}
+
+#[test]
+fn merged_changes_of_one_target_are_undone_at_once() {
+    let mut history = History::new(Scene::new());
+    let before = history.scene().clone();
+    for format in [
+        CanvasFormat::Portrait,
+        CanvasFormat::Classic,
+        CanvasFormat::Square,
+    ] {
+        let command = Command::SetCanvas(canvas(format));
+        history.execute_merging(command).unwrap();
+    }
+    assert_eq!(history.revision(), 3);
+    assert!(history.undo());
+    assert_eq!(*history.scene(), before);
+    assert!(!history.can_undo());
+    assert!(history.redo());
+    assert_eq!(history.scene().canvas(), canvas(CanvasFormat::Square));
+}
+
+#[test]
+fn closing_the_merge_starts_a_new_undo_step() {
+    let mut history = History::new(Scene::new());
+    let portrait = Command::SetCanvas(canvas(CanvasFormat::Portrait));
+    history.execute_merging(portrait).unwrap();
+    history.close_merge();
+    let square = Command::SetCanvas(canvas(CanvasFormat::Square));
+    history.execute_merging(square).unwrap();
+    history.undo();
+    assert_eq!(history.scene().canvas(), canvas(CanvasFormat::Portrait));
+    history.undo();
+    assert_eq!(history.scene().canvas(), Canvas::default());
+}
+
+#[test]
+fn a_plain_execution_is_never_merged() {
+    let mut history = History::new(Scene::new());
+    let portrait = Command::SetCanvas(canvas(CanvasFormat::Portrait));
+    history.execute(portrait).unwrap();
+    let square = Command::SetCanvas(canvas(CanvasFormat::Square));
+    history.execute_merging(square).unwrap();
+    history.undo();
+    assert_eq!(history.scene().canvas(), canvas(CanvasFormat::Portrait));
+}
+
+#[test]
+fn merging_never_mixes_different_targets() {
+    let mut history = History::new(Scene::new());
+    let a = insert(&mut history, number("a", 1.0));
+    let portrait = Command::SetCanvas(canvas(CanvasFormat::Portrait));
+    history.execute_merging(portrait).unwrap();
+    history
+        .execute_merging(replace(a, number("a", 5.0)))
+        .unwrap();
+    history.undo();
+    assert_eq!(history.scene().get(a), Some(&number("a", 1.0)));
+    assert_eq!(history.scene().canvas(), canvas(CanvasFormat::Portrait));
+    history.undo();
+    assert_eq!(history.scene().canvas(), Canvas::default());
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use crate::panels::Panel;
-use zl_scene::{Easing, Property, Value};
+use zl_scene::{CanvasFormat, Easing, Property, Value};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Language {
@@ -58,6 +58,51 @@ impl Language {
         match self {
             Language::English => "Untitled",
             Language::French => "Sans titre",
+        }
+    }
+
+    pub fn canvas(self) -> &'static str {
+        match self {
+            Language::English => "Canvas",
+            Language::French => "Canevas",
+        }
+    }
+
+    pub fn format(self) -> &'static str {
+        match self {
+            Language::English => "Format",
+            Language::French => "Format",
+        }
+    }
+
+    pub fn canvas_format(self, format: CanvasFormat) -> &'static str {
+        match self {
+            Language::English => match format {
+                CanvasFormat::Landscape => "Landscape",
+                CanvasFormat::Portrait => "Portrait",
+                CanvasFormat::Classic => "Classic",
+                CanvasFormat::Square => "Square",
+            },
+            Language::French => match format {
+                CanvasFormat::Landscape => "Paysage",
+                CanvasFormat::Portrait => "Portrait",
+                CanvasFormat::Classic => "Classique",
+                CanvasFormat::Square => "Carré",
+            },
+        }
+    }
+
+    pub fn background(self) -> &'static str {
+        match self {
+            Language::English => "Background",
+            Language::French => "Fond",
+        }
+    }
+
+    pub fn foreground(self) -> &'static str {
+        match self {
+            Language::English => "Foreground",
+            Language::French => "Avant-plan",
         }
     }
 
