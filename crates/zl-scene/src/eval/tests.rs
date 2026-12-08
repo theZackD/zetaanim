@@ -315,10 +315,11 @@ fn call_with_undefined_argument_is_undefined() {
 fn call_passes_arguments_in_order() {
     let ctx = EvalContext::default();
     let expr = call(BuiltInFn::Log, vec![real(8.0), real(2.0)]);
-    match expr.evaluate(&ctx) {
-        Some(Value::Real(x)) => assert!((x - 3.0).abs() < 1e-12),
-        other => panic!("{other:?}"),
-    }
+    let value = expr.evaluate(&ctx);
+    let Some(Value::Real(x)) = value else {
+        panic!("{value:?}");
+    };
+    assert!((x - 3.0).abs() < 1e-12);
 }
 
 #[test]
@@ -337,12 +338,11 @@ fn unit_circle_point_from_theta() {
             ),
         )],
     };
-    match expr.evaluate(&ctx) {
-        Some(Value::Vector(p)) => {
-            assert!(p.x.abs() < 1e-12 && (p.y - 1.0).abs() < 1e-12 && p.z == 0.0)
-        }
-        other => panic!("{other:?}"),
-    }
+    let value = expr.evaluate(&ctx);
+    let Some(Value::Vector(p)) = value else {
+        panic!("{value:?}");
+    };
+    assert!(p.x.abs() < 1e-12 && (p.y - 1.0).abs() < 1e-12 && p.z == 0.0);
 }
 
 fn vector(x: Expr, y: Expr, z: Expr) -> Expr {

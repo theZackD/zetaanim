@@ -10,7 +10,9 @@ use zl_math::Easing;
 use zl_primitives::Color;
 
 const GOLDEN: &str = include_str!("golden.zl");
+const GOLDEN_V1: &str = include_str!("golden_v1.zl");
 const RICH: &str = include_str!("rich.zl");
+const RICH_V1: &str = include_str!("rich_v1.zl");
 const SMALL_STACK: usize = 2 * 1024 * 1024;
 
 fn object(name: &str, construction: Construction) -> Object {
@@ -275,8 +277,18 @@ fn camera_file_text(
     timeline: Timeline,
     active_camera: Option<u64>,
 ) -> String {
+    versioned_file_text(FORMAT_VERSION, next_id, objects, timeline, active_camera)
+}
+
+fn versioned_file_text(
+    version: u32,
+    next_id: u64,
+    objects: Vec<ObjectEntry>,
+    timeline: Timeline,
+    active_camera: Option<u64>,
+) -> String {
     let file = SceneFile {
-        version: FORMAT_VERSION,
+        version,
         next_id,
         canvas: Canvas::default(),
         active_camera: active_camera.map(ObjectId),
@@ -349,17 +361,18 @@ fn special_numbers_survive_bit_for_bit() {
     }
     let loaded = Scene::from_zl(&scene.to_zl().unwrap()).unwrap();
     for (object, &expected) in loaded.objects.values().zip(values.iter()) {
-        match &object.construction {
-            Construction::Number {
-                value: Expr::Constant(Value::Real(x)),
-            } => assert_eq!(
-                x.to_bits(),
-                expected.to_bits(),
-                "{} changed: {x} instead of {expected}",
-                object.name
-            ),
-            other => panic!("unexpected construction: {other:?}"),
-        }
+        let Construction::Number {
+            value: Expr::Constant(Value::Real(x)),
+        } = &object.construction
+        else {
+            panic!("unexpected construction: {:?}", object.construction);
+        };
+        assert_eq!(
+            x.to_bits(),
+            expected.to_bits(),
+            "{} changed: {x} instead of {expected}",
+            object.name
+        );
     }
 }
 
@@ -370,20 +383,85 @@ fn empty_scene_round_trip_keeps_next_id_at_zero() {
     assert_eq!(loaded, Scene::new());
 }
 
-#[test]
-fn written_text_matches_the_golden_file() {
-    assert_eq!(golden_scene().to_zl().unwrap(), GOLDEN.trim_end());
+fn segment_and_points_text(version: u32) -> String {
+    let segment = Construction::Segment {
+        start: reference(ObjectId(1), Property::Position),
+        end: reference(ObjectId(2), Property::Position),
+    };
+    let point = |x: f64| Construction::Point {
+        position: Expr::Constant(Value::Vector(DVec3::new(x, 0.0, 0.0))),
+    };
+    let entries = vec![
+        entry(0, "s", segment),
+        entry(1, "A", point(0.0)),
+        entry(2, "B", point(1.0)),
+        constant_entry(3),
+    ];
+    versioned_file_text(version, 4, entries, Timeline::default(), None)
+}
+
+fn ids(list: &[u64]) -> Vec<ObjectId> {
+    list.iter().copied().map(ObjectId).collect()
 }
 
 #[test]
-fn golden_file_is_read_as_the_expected_scene() {
+fn a_version_0_file_puts_points_above_segments() {
+    let scene = Scene::from_zl(&segment_and_points_text(0)).unwrap();
+    assert_eq!(scene.order, ids(&[3, 0, 1, 2]));
+    scene.assert_order_matches_objects();
+}
+
+#[test]
+fn a_version_1_file_is_drawn_in_the_order_of_its_objects() {
+    let scene = Scene::from_zl(&segment_and_points_text(1)).unwrap();
+    assert_eq!(scene.order, ids(&[0, 1, 2, 3]));
+    scene.assert_order_matches_objects();
+}
+
+#[test]
+fn objects_are_written_in_the_draw_order() {
+    let mut scene = Scene::from_zl(&segment_and_points_text(0)).unwrap();
+    scene
+        .apply(crate::Command::MoveObject {
+            id: ObjectId(0),
+            index: 3,
+        })
+        .unwrap();
+    let text = scene.to_zl().unwrap();
+    let positions: Vec<usize> = ["\"s\"", "\"A\"", "\"B\"", "\"a\""]
+        .iter()
+        .map(|name| text.find(&format!("name: {name}")).unwrap())
+        .collect();
+    assert!(positions[3] < positions[1]);
+    assert!(positions[1] < positions[2]);
+    assert!(positions[2] < positions[0]);
+    assert_eq!(Scene::from_zl(&text).unwrap(), scene);
+}
+
+#[test]
+fn written_text_matches_the_golden_file() {
+    assert_eq!(golden_scene().to_zl().unwrap(), GOLDEN_V1.trim_end());
+}
+
+#[test]
+fn version_0_golden_files_are_rewritten_in_version_1() {
+    let golden = Scene::from_zl(GOLDEN).unwrap();
+    assert_eq!(golden.to_zl().unwrap(), GOLDEN_V1.trim_end());
+    let rich = Scene::from_zl(RICH).unwrap();
+    assert_eq!(rich.to_zl().unwrap(), RICH_V1.trim_end());
+}
+
+#[test]
+fn golden_files_are_read_as_the_expected_scene() {
     assert_eq!(Scene::from_zl(GOLDEN).unwrap(), golden_scene());
+    assert_eq!(Scene::from_zl(GOLDEN_V1).unwrap(), golden_scene());
 }
 
 #[test]
 fn every_construction_and_expression_matches_the_rich_golden_file() {
-    assert_eq!(rich_scene().to_zl().unwrap(), RICH.trim_end());
+    assert_eq!(rich_scene().to_zl().unwrap(), RICH_V1.trim_end());
     assert_eq!(Scene::from_zl(RICH).unwrap(), rich_scene());
+    assert_eq!(Scene::from_zl(RICH_V1).unwrap(), rich_scene());
 }
 
 fn assert_names<T: Serialize>(pairs: &[(T, &str)]) {

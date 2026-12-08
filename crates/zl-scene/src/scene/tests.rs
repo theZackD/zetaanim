@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    BinaryOp, BuiltInFn, Callee, Construction, Expr, LineStyle, ObjectStyle, Origin, Property,
-    Value,
+    BinaryOp, BuiltInFn, Callee, Command, Construction, Expr, LineStyle, ObjectStyle, Origin,
+    Property, Value,
 };
 use glam::DVec3;
 use kurbo::{ParamCurve, PathEl, Shape};
@@ -408,17 +408,19 @@ fn defined(evaluated: &EvaluatedScene) -> Vec<ObjectId> {
 }
 
 fn point_value(evaluated: &EvaluatedScene, id: u64) -> DVec3 {
-    match evaluated.values.get(&ObjectId(id)) {
-        Some(ObjectValue::Point(p)) => *p,
-        other => panic!("object {id} should be a point, got {other:?}"),
-    }
+    let value = evaluated.values.get(&ObjectId(id));
+    let Some(ObjectValue::Point(p)) = value else {
+        panic!("object {id} should be a point, got {value:?}");
+    };
+    *p
 }
 
 fn real_value(evaluated: &EvaluatedScene, id: u64) -> f64 {
-    match evaluated.values.get(&ObjectId(id)) {
-        Some(ObjectValue::Number(Value::Real(x))) => *x,
-        other => panic!("object {id} should be a real number, got {other:?}"),
-    }
+    let value = evaluated.values.get(&ObjectId(id));
+    let Some(ObjectValue::Number(Value::Real(x))) = value else {
+        panic!("object {id} should be a real number, got {value:?}");
+    };
+    *x
 }
 
 fn assert_close(actual: DVec3, expected: DVec3) {
@@ -720,6 +722,77 @@ fn segment_between(start: (f64, f64), end: (f64, f64)) -> Object {
 
 fn drawn(scene: &Scene) -> Vec<Primitive> {
     scene.primitives(&scene.evaluate(0.0))
+}
+
+fn filled_disk() -> Object {
+    let mut disk = object(
+        "d",
+        Construction::Circle {
+            center: vector(0.0, 0.0, 0.0),
+            radius: real(1.0),
+        },
+    );
+    disk.style.fill = Some(Color {
+        r: 255,
+        g: 0,
+        b: 0,
+        a: 255,
+    });
+    disk
+}
+
+#[test]
+fn a_new_object_goes_on_top_of_its_genre() {
+    let mut scene = Scene::new();
+    let p = scene.add(point("P", 0.0, 0.0));
+    let s = scene.add(segment_between((0.0, 0.0), (1.0, 1.0)));
+    let d = scene.add(filled_disk());
+    let n = scene.add(number_of("n", real(1.0)));
+    let q = scene.add(point("Q", 1.0, 0.0));
+    let t = scene.add(segment_between((1.0, 0.0), (2.0, 1.0)));
+    assert_eq!(scene.order, vec![n, d, s, t, p, q]);
+    scene.assert_order_matches_objects();
+}
+
+#[test]
+fn placement_reads_the_list_as_it_was_reordered() {
+    let mut scene = Scene::new();
+    let p = scene.add(point("P", 0.0, 0.0));
+    let q = scene.add(point("Q", 1.0, 0.0));
+    let s = scene.add(segment_between((0.0, 0.0), (1.0, 1.0)));
+    assert_eq!(scene.order, vec![s, p, q]);
+    scene
+        .apply(Command::MoveObject { id: s, index: 2 })
+        .unwrap();
+    let t = scene.add(segment_between((1.0, 0.0), (2.0, 1.0)));
+    assert_eq!(scene.order, vec![p, q, s, t]);
+    let d = scene.add(filled_disk());
+    assert_eq!(scene.order, vec![d, p, q, s, t]);
+}
+
+#[test]
+fn removing_an_object_takes_it_out_of_the_draw_order() {
+    let mut scene = Scene::new();
+    let p = scene.add(point("P", 0.0, 0.0));
+    let q = scene.add(point("Q", 1.0, 0.0));
+    scene.remove(p);
+    assert_eq!(scene.order, vec![q]);
+    scene.assert_order_matches_objects();
+}
+
+#[test]
+fn primitives_follow_the_draw_order() {
+    let mut scene = Scene::new();
+    let p = scene.add(point("P", 0.0, 0.0));
+    scene.add(segment_between((0.0, 0.0), (1.0, 1.0)));
+    let before = drawn(&scene);
+    assert_eq!(before.len(), 2);
+    scene
+        .apply(Command::MoveObject { id: p, index: 0 })
+        .unwrap();
+    let mut after = drawn(&scene);
+    after.reverse();
+    assert_eq!(after, before);
 }
 
 fn bounds_and_style(primitive: &Primitive) -> (kurbo::Rect, Style) {

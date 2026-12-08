@@ -37,6 +37,18 @@ impl Camera {
             None
         }
     }
+
+    pub fn to_scene(&self, point: DVec2, canvas: &Canvas) -> Option<DVec3> {
+        let s = self.scale()?;
+        let x = self.center.x + (point.x - canvas.format.width() as f64 / 2.0) / s;
+        let y = self.center.y - (point.y - canvas.format.height() as f64 / 2.0) / s;
+
+        if x.is_finite() && y.is_finite() {
+            Some(DVec3::new(x, y, 0.0))
+        } else {
+            None
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1,12 +1,16 @@
 mod apply;
+mod creation;
 mod defects;
 mod deletion;
 mod file;
+mod names;
+mod pick;
 use crate::{
     Animation, Camera, Canvas, CommandError, Construction, EvalContext, Expr, Object, ObjectId,
     ObjectValue, Step, Timeline,
-    draw::{LAYER_COUNT, draw_layer, object_primitive},
+    draw::{Genre, genre, object_primitive},
 };
+pub use creation::Creation;
 use std::collections::{BTreeMap, BTreeSet};
 use zl_primitives::Primitive;
 
@@ -14,6 +18,7 @@ use zl_primitives::Primitive;
 pub struct Scene {
     next_id: u64,
     objects: BTreeMap<ObjectId, Object>,
+    order: Vec<ObjectId>,
     canvas: Canvas,
     active_camera: Option<ObjectId>,
     timeline: Timeline,
@@ -34,8 +39,16 @@ impl Scene {
     pub fn add(&mut self, object: Object) -> ObjectId {
         let obj_id = ObjectId(self.next_id);
         self.next_id += 1;
+        let index = self.default_index(&object);
         self.objects.insert(obj_id, object);
+        self.order.insert(index, obj_id);
         obj_id
+    }
+
+    pub fn default_index(&self, object: &Object) -> usize {
+        index_for(&self.order, genre(object), |id| {
+            self.objects.get(&id).map(genre)
+        })
     }
 
     pub fn reserve_id(&mut self) -> Result<ObjectId, CommandError> {
@@ -52,7 +65,19 @@ impl Scene {
     }
 
     pub fn remove(&mut self, obj_id: ObjectId) -> Option<Object> {
-        self.objects.remove(&obj_id)
+        let object = self.objects.remove(&obj_id)?;
+        self.order.retain(|id| *id != obj_id);
+        Some(object)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn assert_order_matches_objects(&self) {
+        let listed: BTreeSet<ObjectId> = self.order.iter().copied().collect();
+        assert_eq!(listed.len(), self.order.len(), "an object is listed twice");
+        assert!(
+            listed.iter().eq(self.objects.keys()),
+            "the draw order must list exactly the objects"
+        );
     }
 
     fn evaluation_order(&self) -> (Vec<ObjectId>, BTreeSet<ObjectId>) {
@@ -136,15 +161,13 @@ impl Scene {
             time: evaluated.time,
         };
 
-        for layer in 0..LAYER_COUNT {
-            for (id, value) in &evaluated.values {
-                if let Some(object) = self.objects.get(id)
-                    && draw_layer(value, &object.style) == Some(layer)
-                    && let Some(primitive) =
-                        object_primitive(object, value, &camera, &self.canvas, &mut ctx)
-                {
-                    primitives.push(primitive);
-                }
+        for id in &self.order {
+            if let Some(object) = self.objects.get(id)
+                && let Some(value) = evaluated.values.get(id)
+                && let Some(primitive) =
+                    object_primitive(object, value, &camera, &self.canvas, &mut ctx)
+            {
+                primitives.push(primitive);
             }
         }
         primitives
@@ -192,6 +215,19 @@ impl Scene {
     pub fn duration(&self) -> f64 {
         self.timeline.duration()
     }
+}
+
+fn index_for(
+    order: &[ObjectId],
+    wanted: Genre,
+    genre_of: impl Fn(ObjectId) -> Option<Genre>,
+) -> usize {
+    for (position, id) in order.iter().enumerate().rev() {
+        if genre_of(*id).is_some_and(|other| other <= wanted) {
+            return position + 1;
+        }
+    }
+    0
 }
 
 fn evaluate_object(

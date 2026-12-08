@@ -3,15 +3,19 @@ use crate::language::Language;
 use crate::panels::Panel;
 use eframe::egui;
 use egui_dock::{DockArea, DockState, NodeIndex};
+use std::io;
 use std::path::PathBuf;
 use zl_scene::Scene;
+mod creation;
 mod document;
+mod file_menu;
 mod language;
 #[cfg(target_os = "macos")]
-mod mac_titlebar;
+mod macos;
 mod panels;
 mod playback;
 mod theme;
+mod tools;
 mod top_bar;
 
 const LANGUAGE_KEY: &str = "language";
@@ -21,19 +25,39 @@ struct EditorApp {
     theme: theme::Theme,
     top_bar_height: f32,
     logo: Option<egui::TextureHandle>,
+    startup_error: Option<(PathBuf, io::Error)>,
     panels: Panels,
 }
 
 struct Panels {
     document: Document,
     language: Language,
+    tool: tools::Tool,
     accent: egui::Stroke,
     timeline_style: theme::TimelineStyle,
+    toolbar_style: theme::ToolbarStyle,
+    viewport_style: theme::ViewportStyle,
 }
 
 impl eframe::App for EditorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if let Some((path, error)) = self.startup_error.take() {
+            file_menu::report_open_failure(&path, &error, self.panels.language);
+        }
+        if ctx.input(|i| i.viewport().close_requested())
+            && !file_menu::may_discard(&mut self.panels.document, self.panels.language)
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        if let Some(action) = file_menu::shortcut(&ctx) {
+            file_menu::run(action, &mut self.panels.document, self.panels.language);
+        }
+        match tools::shortcut(&ctx) {
+            Some(tools::Request::Choose(tool)) => self.panels.choose(tool),
+            Some(tools::Request::Escape) => self.panels.escape(),
+            None => {}
+        }
         let document = &mut self.panels.document;
         if !ctx.text_edit_focused() {
             if ctx.input_mut(|i| i.consume_shortcut(&top_bar::REDO)) {
@@ -58,12 +82,18 @@ impl eframe::App for EditorApp {
             height: self.theme.logo_height(),
         };
         let document = &mut self.panels.document;
-        let file_name = match &document.file_name {
-            Some(name) => name.as_str(),
-            None => self.panels.language.untitled(),
+        let file_name = document.file_name();
+        let modified = document.history.is_modified();
+        let file = top_bar::FileStatus {
+            name: match &file_name {
+                Some(name) => name.as_str(),
+                None => self.panels.language.untitled(),
+            },
+            modified,
+            dot: self.theme.file_dot(modified),
         };
         let history = top_bar::HistoryState {
-            can_undo: document.history.can_undo(),
+            can_undo: document.can_undo(),
             can_redo: document.history.can_redo(),
         };
         let before = self.panels.language;
@@ -71,11 +101,14 @@ impl eframe::App for EditorApp {
             ui,
             self.top_bar_height,
             logo,
-            file_name,
+            file,
             history,
             &mut self.panels.language,
         );
         match action {
+            Some(top_bar::Action::File(chosen)) => {
+                file_menu::run(chosen, document, self.panels.language)
+            }
             Some(top_bar::Action::Undo) => document.undo(),
             Some(top_bar::Action::Redo) => document.redo(),
             None => {}
@@ -86,6 +119,8 @@ impl eframe::App for EditorApp {
         let style = self.theme.dock_style(ui.style());
         self.panels.accent = self.theme.tab_accent();
         self.panels.timeline_style = self.theme.timeline_style();
+        self.panels.toolbar_style = self.theme.toolbar_style();
+        self.panels.viewport_style = self.theme.viewport_style();
         DockArea::new(&mut self.dock)
             .style(style)
             .show_leaf_collapse_buttons(false)
@@ -103,11 +138,16 @@ impl eframe::App for EditorApp {
 }
 
 impl EditorApp {
-    fn new(cc: &eframe::CreationContext, scene: Scene, file_name: Option<String>) -> Self {
+    fn new(
+        cc: &eframe::CreationContext,
+        scene: Scene,
+        path: Option<PathBuf>,
+        startup_error: Option<(PathBuf, io::Error)>,
+    ) -> Self {
         let theme = theme::Theme::classic();
         theme.apply(&cc.egui_ctx);
         #[cfg(target_os = "macos")]
-        let top_bar_height = mac_titlebar::install(cc).unwrap_or(theme.top_bar_height());
+        let top_bar_height = macos::install(cc).unwrap_or(theme.top_bar_height());
         #[cfg(not(target_os = "macos"))]
         let top_bar_height = theme.top_bar_height();
         let logo = load_logo(&cc.egui_ctx, theme.logo());
@@ -122,17 +162,36 @@ impl EditorApp {
         let [center, _] = tree.split_left(top, 0.18, vec![Panel::Scene]);
         tree.split_right(center, 0.73, vec![Panel::Inspector]);
         let panels = Panels {
-            document: Document::new(scene, file_name),
+            document: Document::new(scene, path),
             language,
+            tool: tools::Tool::Select,
             accent: theme.tab_accent(),
             timeline_style: theme.timeline_style(),
+            toolbar_style: theme.toolbar_style(),
+            viewport_style: theme.viewport_style(),
         };
         EditorApp {
             dock,
             theme,
             top_bar_height,
             logo,
+            startup_error,
             panels,
+        }
+    }
+}
+
+impl Panels {
+    fn choose(&mut self, tool: tools::Tool) {
+        if tool != self.tool {
+            self.document.cancel_construction();
+            self.tool = tool;
+        }
+    }
+
+    fn escape(&mut self) {
+        if !self.document.cancel_construction() {
+            self.choose(tools::Tool::Select);
         }
     }
 }
@@ -163,13 +222,29 @@ impl egui_dock::TabViewer for Panels {
         match tab {
             Panel::Scene => panels::scene::show(ui, self.language),
             Panel::Viewport => {
+                if let Some(tool) =
+                    tools::toolbar(ui, self.tool, self.language, &self.toolbar_style)
+                {
+                    self.choose(tool);
+                }
                 let document = &mut self.document;
-                panels::viewport::show(
+                let view = panels::viewport::show(
                     ui,
                     &mut document.viewport,
                     &document.history,
                     document.playback.time(),
-                )
+                    self.viewport_style.margin,
+                );
+                if let Some(view) = view {
+                    creation::interact(
+                        ui,
+                        self.tool,
+                        document,
+                        &view,
+                        &self.viewport_style,
+                        self.language,
+                    );
+                }
             }
             Panel::Inspector => panels::inspector::show(ui, &mut self.document, self.language),
             Panel::Timeline => {
@@ -189,6 +264,22 @@ impl egui_dock::TabViewer for Panels {
         }
     }
 
+    fn tab_style_override(
+        &self,
+        tab: &Panel,
+        global_style: &egui_dock::TabStyle,
+    ) -> Option<egui_dock::TabStyle> {
+        match tab {
+            Panel::Viewport => {
+                let mut style = global_style.clone();
+                style.tab_body.inner_margin = egui::Margin::ZERO;
+                style.tab_body.bg_fill = self.viewport_style.background;
+                Some(style)
+            }
+            Panel::Scene | Panel::Inspector | Panel::Timeline => None,
+        }
+    }
+
     fn scroll_bars(&self, tab: &Panel) -> [bool; 2] {
         match tab {
             Panel::Viewport | Panel::Timeline => [false, false],
@@ -198,11 +289,13 @@ impl egui_dock::TabViewer for Panels {
 }
 
 pub fn run(file: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
-    let scene = match &file {
-        Some(path) => Scene::load(path)?,
-        None => Scene::new(),
+    let (scene, path, startup_error) = match file {
+        Some(path) => match Scene::load(&path) {
+            Ok(scene) => (scene, Some(path), None),
+            Err(error) => (Scene::new(), None, Some((path, error))),
+        },
+        None => (Scene::new(), None, None),
     };
-    let file_name = file_name(&file);
     let mut viewport = egui::ViewportBuilder::default()
         .with_fullsize_content_view(true)
         .with_titlebar_shown(false)
@@ -221,14 +314,9 @@ pub fn run(file: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
     eframe::run_native(
         "ZetaAnim",
         options,
-        Box::new(move |cc| Ok(Box::new(EditorApp::new(cc, scene, file_name)))),
+        Box::new(move |cc| Ok(Box::new(EditorApp::new(cc, scene, path, startup_error)))),
     )?;
     Ok(())
-}
-
-fn file_name(file: &Option<PathBuf>) -> Option<String> {
-    let name = file.as_ref()?.file_name()?;
-    Some(name.to_string_lossy().into_owned())
 }
 
 fn load_logo(ctx: &egui::Context, png: &[u8]) -> Option<egui::TextureHandle> {

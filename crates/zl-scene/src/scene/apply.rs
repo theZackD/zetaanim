@@ -3,8 +3,9 @@ use crate::{Canvas, Command, CommandError, Object, ObjectId, Scene, Step};
 impl Scene {
     pub fn apply(&mut self, command: Command) -> Result<Command, CommandError> {
         match command {
-            Command::InsertObject { id, object } => self.insert_object(id, object),
+            Command::InsertObject { id, object, index } => self.insert_object(id, object, index),
             Command::RemoveObject { id } => self.remove_object(id),
+            Command::MoveObject { id, index } => self.move_object(id, index),
             Command::ReplaceObject { id, object } => self.replace_object(id, object),
             Command::SetCanvas(canvas) => Ok(self.replace_canvas(canvas)),
             Command::SetActiveCamera(camera) => Ok(self.replace_active_camera(camera)),
@@ -47,6 +48,7 @@ impl Scene {
         &mut self,
         id: ObjectId,
         object: Box<Object>,
+        index: usize,
     ) -> Result<Command, CommandError> {
         if id.0 >= self.next_id {
             return Err(CommandError::IdNotReserved(id));
@@ -54,18 +56,43 @@ impl Scene {
         if self.objects.contains_key(&id) {
             return Err(CommandError::IdTaken(id));
         }
+        if index > self.order.len() {
+            return Err(CommandError::IndexOutOfRange(index));
+        }
         self.objects.insert(id, *object);
+        self.order.insert(index, id);
         Ok(Command::RemoveObject { id })
     }
 
     fn remove_object(&mut self, id: ObjectId) -> Result<Command, CommandError> {
-        match self.objects.remove(&id) {
-            Some(object) => Ok(Command::InsertObject {
-                id,
-                object: Box::new(object),
-            }),
-            None => Err(CommandError::UnknownObject(id)),
+        let Some(index) = self.position(id) else {
+            return Err(CommandError::UnknownObject(id));
+        };
+        let Some(object) = self.objects.remove(&id) else {
+            return Err(CommandError::UnknownObject(id));
+        };
+        self.order.remove(index);
+        Ok(Command::InsertObject {
+            id,
+            object: Box::new(object),
+            index,
+        })
+    }
+
+    fn move_object(&mut self, id: ObjectId, index: usize) -> Result<Command, CommandError> {
+        let Some(from) = self.position(id) else {
+            return Err(CommandError::UnknownObject(id));
+        };
+        if index >= self.order.len() {
+            return Err(CommandError::IndexOutOfRange(index));
         }
+        self.order.remove(from);
+        self.order.insert(index, id);
+        Ok(Command::MoveObject { id, index: from })
+    }
+
+    fn position(&self, id: ObjectId) -> Option<usize> {
+        self.order.iter().position(|other| *other == id)
     }
 
     fn replace_object(

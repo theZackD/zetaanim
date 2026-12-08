@@ -44,6 +44,7 @@ fn delete(history: &mut History, roots: &[ObjectId]) {
     history
         .execute(command)
         .expect("a deletion must be accepted");
+    history.scene().assert_order_matches_objects();
 }
 
 #[test]
@@ -140,6 +141,29 @@ fn undoing_a_deletion_puts_everything_back_in_place() {
     assert_eq!(*history.scene(), before);
     assert!(history.redo());
     assert_eq!(*history.scene(), after);
+}
+
+#[test]
+fn undoing_a_deletion_puts_interleaved_objects_back_in_order() {
+    let mut scene = Scene::new();
+    let a = scene.add(number("a", 1.0));
+    let b = scene.add(copy_of("b", a));
+    let x = scene.add(number("x", 3.0));
+    let y = scene.add(number("y", 4.0));
+    scene
+        .apply(Command::MoveObject { id: x, index: 1 })
+        .unwrap();
+    scene
+        .apply(Command::MoveObject { id: y, index: 0 })
+        .unwrap();
+    assert_eq!(scene.order, vec![y, a, x, b]);
+    let before = scene.clone();
+    let mut history = History::new(scene);
+    delete(&mut history, &[a]);
+    assert_eq!(history.scene().order, vec![y, x]);
+    assert!(history.undo());
+    assert_eq!(*history.scene(), before);
+    history.scene().assert_order_matches_objects();
 }
 
 #[test]

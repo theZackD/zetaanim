@@ -1,8 +1,8 @@
 use super::*;
-use crate::{BinaryOp, BuiltInFn, Callee, Expr, ObjectId, Property};
+use crate::{BinaryOp, BuiltInFn, Callee, Expr, ObjectId, Origin, Property};
 
 #[test]
-fn every_layer_is_below_the_layer_count() {
+fn genres_follow_the_placement_rule() {
     let plain = ObjectStyle::default();
     let filled = ObjectStyle {
         fill: Some(Color {
@@ -13,30 +13,75 @@ fn every_layer_is_below_the_layer_count() {
         }),
         ..ObjectStyle::default()
     };
-    let circle = ObjectValue::Circle {
-        center: DVec3::ZERO,
-        radius: 1.0,
-    };
+    let one = || constant(1.0);
     let cases = [
-        (ObjectValue::Number(crate::Value::Real(1.0)), plain, None),
-        (circle.clone(), filled, Some(0)),
+        (Construction::Number { value: one() }, plain, Genre::Hidden),
         (
-            ObjectValue::Segment {
-                start: DVec3::ZERO,
-                end: DVec3::X,
+            Construction::Camera {
+                center: one(),
+                extent: one(),
             },
             plain,
-            Some(1),
+            Genre::Hidden,
         ),
-        (circle, plain, Some(1)),
-        (ObjectValue::Point(DVec3::ZERO), plain, Some(2)),
-        (ObjectValue::Curve { from: 0.0, to: 1.0 }, plain, Some(1)),
+        (
+            Construction::Circle {
+                center: one(),
+                radius: one(),
+            },
+            filled,
+            Genre::Surface,
+        ),
+        (
+            Construction::Circle {
+                center: one(),
+                radius: one(),
+            },
+            plain,
+            Genre::Line,
+        ),
+        (
+            Construction::Segment {
+                start: one(),
+                end: one(),
+            },
+            plain,
+            Genre::Line,
+        ),
+        (
+            Construction::Graph {
+                variable: "x".to_string(),
+                expression: one(),
+                from: one(),
+                to: one(),
+            },
+            plain,
+            Genre::Line,
+        ),
+        (
+            Construction::Curve {
+                variable: "t".to_string(),
+                position: one(),
+                from: one(),
+                to: one(),
+            },
+            plain,
+            Genre::Line,
+        ),
+        (Construction::Point { position: one() }, plain, Genre::Point),
     ];
-    for (value, style, expected) in cases {
-        let layer = draw_layer(&value, &style);
-        assert_eq!(layer, expected, "{value:?}");
-        assert!(layer.is_none_or(|layer| layer < LAYER_COUNT), "{value:?}");
+    for (construction, style, expected) in cases {
+        let object = Object {
+            name: "o".to_string(),
+            origin: Origin::Mouse,
+            construction: construction.clone(),
+            style,
+        };
+        assert_eq!(genre(&object), expected, "{construction:?}");
     }
+    assert!(Genre::Hidden < Genre::Surface);
+    assert!(Genre::Surface < Genre::Line);
+    assert!(Genre::Line < Genre::Point);
 }
 
 fn x() -> Expr {

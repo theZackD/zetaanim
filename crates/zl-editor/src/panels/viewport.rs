@@ -1,6 +1,6 @@
 use eframe::egui;
 use egui::{Color32, Rect, TextureHandle, TextureOptions};
-use zl_scene::History;
+use zl_scene::{DVec2, History};
 
 pub struct Viewport {
     texture: Option<TextureHandle>,
@@ -15,6 +15,39 @@ struct Rendered {
     revision: u64,
 }
 
+pub struct View {
+    pub response: egui::Response,
+    pub placement: Placement,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    frame: Rect,
+    fit: f32,
+}
+
+impl Placement {
+    pub fn pixel(&self, position: egui::Pos2) -> Option<DVec2> {
+        if !self.frame.contains(position) {
+            return None;
+        }
+        let offset = position - self.frame.min;
+        let fit = f64::from(self.fit);
+        Some(DVec2::new(
+            f64::from(offset.x) / fit,
+            f64::from(offset.y) / fit,
+        ))
+    }
+
+    pub fn screen(&self, pixel: DVec2) -> egui::Pos2 {
+        self.frame.min + egui::vec2(pixel.x as f32, pixel.y as f32) * self.fit
+    }
+
+    pub fn point_size(&self) -> f64 {
+        1.0 / f64::from(self.fit)
+    }
+}
+
 impl Viewport {
     pub fn new() -> Self {
         Viewport {
@@ -24,26 +57,31 @@ impl Viewport {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, viewport: &mut Viewport, history: &History, time: f64) {
+pub fn show(
+    ui: &mut egui::Ui,
+    viewport: &mut Viewport,
+    history: &History,
+    time: f64,
+    margin: f32,
+) -> Option<View> {
     let scene = history.scene();
     let canvas = scene.canvas();
     let canvas_width = canvas.format.width() as f32;
     let canvas_height = canvas.format.height() as f32;
-    let (panel, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::hover());
-    let fit = (panel.rect.width() / canvas_width).min(panel.rect.height() / canvas_height);
+    let (panel, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click());
+    let area = panel.rect.shrink(margin);
+    let fit = (area.width() / canvas_width).min(area.height() / canvas_height);
     if fit <= 0.0 {
-        return;
+        return None;
     }
-    let frame = Rect::from_center_size(
-        panel.rect.center(),
-        egui::vec2(canvas_width, canvas_height) * fit,
-    );
+    let frame =
+        Rect::from_center_size(area.center(), egui::vec2(canvas_width, canvas_height) * fit);
 
     let pixels_per_unit = fit * ui.ctx().pixels_per_point();
     let width = (canvas_width * pixels_per_unit).round() as u32;
     let height = (canvas_height * pixels_per_unit).round() as u32;
     if width == 0 || height == 0 {
-        return;
+        return None;
     }
     let wanted = Rendered {
         time,
@@ -81,4 +119,11 @@ pub fn show(ui: &mut egui::Ui, viewport: &mut Viewport, history: &History, time:
         let whole = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         painter.image(texture.id(), frame, whole, Color32::WHITE);
     }
+    Some(View {
+        response: panel,
+        placement: Placement { frame, fit },
+    })
 }
+
+#[cfg(test)]
+mod tests;

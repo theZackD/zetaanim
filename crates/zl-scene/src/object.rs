@@ -194,26 +194,48 @@ impl Construction {
         match self {
             Construction::Number { value } => match property {
                 Property::Value => Some(value),
-                _ => None,
+                Property::Position
+                | Property::Start
+                | Property::End
+                | Property::Center
+                | Property::Radius
+                | Property::Extent => None,
             },
             Construction::Point { position } => match property {
                 Property::Position => Some(position),
-                _ => None,
+                Property::Value
+                | Property::Start
+                | Property::End
+                | Property::Center
+                | Property::Radius
+                | Property::Extent => None,
             },
             Construction::Segment { start, end } => match property {
                 Property::Start => Some(start),
                 Property::End => Some(end),
-                _ => None,
+                Property::Value
+                | Property::Position
+                | Property::Center
+                | Property::Radius
+                | Property::Extent => None,
             },
             Construction::Circle { center, radius } => match property {
                 Property::Center => Some(center),
                 Property::Radius => Some(radius),
-                _ => None,
+                Property::Value
+                | Property::Position
+                | Property::Start
+                | Property::End
+                | Property::Extent => None,
             },
             Construction::Camera { center, extent } => match property {
                 Property::Center => Some(center),
                 Property::Extent => Some(extent),
-                _ => None,
+                Property::Value
+                | Property::Position
+                | Property::Start
+                | Property::End
+                | Property::Radius => None,
             },
             Construction::Graph { .. } | Construction::Curve { .. } => None,
         }
@@ -244,26 +266,48 @@ impl ObjectValue {
         match self {
             ObjectValue::Number(n) => match property {
                 Property::Value => Some(n.clone()),
-                _ => None,
+                Property::Position
+                | Property::Start
+                | Property::End
+                | Property::Center
+                | Property::Radius
+                | Property::Extent => None,
             },
             ObjectValue::Point(v) => match property {
                 Property::Position => Some(Value::Vector(*v)),
-                _ => None,
+                Property::Value
+                | Property::Start
+                | Property::End
+                | Property::Center
+                | Property::Radius
+                | Property::Extent => None,
             },
             ObjectValue::Circle { center, radius } => match property {
                 Property::Center => Some(Value::Vector(*center)),
                 Property::Radius => Some(Value::Real(*radius)),
-                _ => None,
+                Property::Value
+                | Property::Position
+                | Property::Start
+                | Property::End
+                | Property::Extent => None,
             },
             ObjectValue::Segment { start, end } => match property {
                 Property::Start => Some(Value::Vector(*start)),
                 Property::End => Some(Value::Vector(*end)),
-                _ => None,
+                Property::Value
+                | Property::Position
+                | Property::Center
+                | Property::Radius
+                | Property::Extent => None,
             },
             ObjectValue::Camera { center, extent } => match property {
                 Property::Center => Some(Value::Vector(*center)),
                 Property::Extent => Some(Value::Real(*extent)),
-                _ => None,
+                Property::Value
+                | Property::Position
+                | Property::Start
+                | Property::End
+                | Property::Radius => None,
             },
             ObjectValue::Curve { .. } => None,
         }

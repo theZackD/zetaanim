@@ -12,3 +12,6 @@ zl-primitives = { path = "../zl-primitives", features = ["serde"] }
 zl-math = { path = "../zl-math", features = ["serde"] }
 serde = { workspace = true }
 ron = { workspace = true }
+
+[lints]
+workspace = true

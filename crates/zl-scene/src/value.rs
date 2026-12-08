@@ -30,7 +30,8 @@ impl Value {
             }
             (Value::Complex(c1), Value::Complex(c2)) => Some(Value::Complex(c1 + c2)),
             (Value::Vector(v1), Value::Vector(v2)) => Some(Value::Vector(v1 + v2)),
-            _ => None,
+            (Value::Real(_) | Value::Complex(_), Value::Vector(_))
+            | (Value::Vector(_), Value::Real(_) | Value::Complex(_)) => None,
         };
         res?.finite()
     }
@@ -41,7 +42,8 @@ impl Value {
             (Value::Complex(c), Value::Real(r)) => Some(Value::Complex(c - r)),
             (Value::Complex(c1), Value::Complex(c2)) => Some(Value::Complex(c1 - c2)),
             (Value::Vector(v1), Value::Vector(v2)) => Some(Value::Vector(v1 - v2)),
-            _ => None,
+            (Value::Real(_) | Value::Complex(_), Value::Vector(_))
+            | (Value::Vector(_), Value::Real(_) | Value::Complex(_)) => None,
         };
         res?.finite()
     }
@@ -57,7 +59,8 @@ impl Value {
             (Value::Vector(v), Value::Real(r)) | (Value::Real(r), Value::Vector(v)) => {
                 Some(Value::Vector(r * v))
             }
-            _ => None,
+            (Value::Complex(_), Value::Vector(_))
+            | (Value::Vector(_), Value::Complex(_) | Value::Vector(_)) => None,
         };
         res?.finite()
     }
@@ -69,7 +72,8 @@ impl Value {
             (Value::Complex(c), Value::Real(r)) => Some(Value::Complex(c / r)),
             (Value::Complex(c1), Value::Complex(c2)) => Some(Value::Complex(c1 / c2)),
             (Value::Vector(v), Value::Real(r)) => Some(Value::Vector(v / r)),
-            _ => None,
+            (Value::Real(_) | Value::Complex(_), Value::Vector(_))
+            | (Value::Vector(_), Value::Complex(_) | Value::Vector(_)) => None,
         };
         res?.finite()
     }
@@ -84,7 +88,8 @@ impl Value {
                 Some(Value::Complex(c.powc(Complex::new(*r, 0.0))))
             }
             (Value::Complex(c1), Value::Complex(c2)) => Some(Value::Complex(c1.powc(*c2))),
-            _ => None,
+            (Value::Real(_) | Value::Complex(_), Value::Vector(_))
+            | (Value::Vector(_), Value::Real(_) | Value::Complex(_) | Value::Vector(_)) => None,
         };
         res?.finite()
     }

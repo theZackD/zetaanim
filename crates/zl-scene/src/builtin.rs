@@ -119,11 +119,19 @@ impl BuiltInFn {
             },
             BuiltInFn::Dot => match (a, &args[1]) {
                 (Value::Vector(u), Value::Vector(v)) => Some(Value::Real(u.dot(*v))),
-                _ => None,
+                (
+                    Value::Real(_) | Value::Complex(_),
+                    Value::Real(_) | Value::Complex(_) | Value::Vector(_),
+                )
+                | (Value::Vector(_), Value::Real(_) | Value::Complex(_)) => None,
             },
             BuiltInFn::Cross => match (a, &args[1]) {
                 (Value::Vector(u), Value::Vector(v)) => Some(Value::Vector(u.cross(*v))),
-                _ => None,
+                (
+                    Value::Real(_) | Value::Complex(_),
+                    Value::Real(_) | Value::Complex(_) | Value::Vector(_),
+                )
+                | (Value::Vector(_), Value::Real(_) | Value::Complex(_)) => None,
             },
             BuiltInFn::Norm => match a {
                 Value::Real(x) => Some(Value::Real(x.abs())),
@@ -176,7 +184,12 @@ fn as_complex(value: &Value) -> Option<Complex<f64>> {
 fn log(x: &Value, base: &Value) -> Option<Value> {
     match (x, base) {
         (Value::Real(x), Value::Real(b)) => Some(Value::Real(x.ln() / b.ln())),
-        _ => Some(Value::Complex(as_complex(x)?.ln() / as_complex(base)?.ln())),
+        (Value::Real(_), Value::Complex(_))
+        | (Value::Complex(_), Value::Real(_) | Value::Complex(_)) => {
+            Some(Value::Complex(as_complex(x)?.ln() / as_complex(base)?.ln()))
+        }
+        (Value::Real(_) | Value::Complex(_), Value::Vector(_))
+        | (Value::Vector(_), Value::Real(_) | Value::Complex(_) | Value::Vector(_)) => None,
     }
 }
 

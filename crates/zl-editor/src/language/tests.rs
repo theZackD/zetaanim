@@ -1,6 +1,7 @@
 use super::*;
 use glam::DVec3;
 use num_complex::Complex;
+use zl_scene::ObjectId;
 
 #[test]
 fn codes_come_back_to_their_language() {
@@ -156,11 +157,89 @@ fn canvas_settings_follow_the_language() {
 }
 
 #[test]
+fn the_file_menu_follows_the_language() {
+    assert_eq!(Language::French.file(), "Fichier");
+    assert_eq!(Language::English.save_as(), "Save As…");
+    assert_eq!(Language::French.open(), "Ouvrir…");
+    assert_eq!(
+        Language::French.unsaved_changes(),
+        "Modifications non enregistrées"
+    );
+}
+
+#[test]
+fn file_alerts_follow_the_language() {
+    assert_eq!(
+        Language::French.save_changes("cercle.zl"),
+        "Enregistrer les modifications de « cercle.zl » ?"
+    );
+    assert_eq!(
+        Language::English.cannot_open("cercle.zl"),
+        "“cercle.zl” could not be opened."
+    );
+    assert_eq!(
+        Language::French.open_failure(FileProblem::Invalid),
+        "Ce fichier est abîmé."
+    );
+    assert_eq!(
+        Language::English.save_failure(FileProblem::DiskFull),
+        "The disk is full."
+    );
+    assert_eq!(
+        Language::French.save_failure(FileProblem::Unexpected),
+        "Une erreur inattendue s'est produite."
+    );
+}
+
+#[test]
+fn a_file_from_a_newer_version_says_so() {
+    let error = zl_scene::Scene::from_zl("(version: 99)").unwrap_err();
+    assert_eq!(
+        Language::French.open_failure(FileProblem::of(error.kind())),
+        "Ce fichier vient d'une version plus récente de ZetaAnim : mettez ZetaAnim à jour pour l'ouvrir."
+    );
+    assert_eq!(
+        Language::English.open_failure(FileProblem::of(error.kind())),
+        "This file comes from a newer version of ZetaAnim. Update ZetaAnim to open it."
+    );
+}
+
+#[test]
 fn undo_and_redo_follow_the_language() {
     assert_eq!(Language::English.undo(), "Undo");
     assert_eq!(Language::French.undo(), "Annuler");
     assert_eq!(Language::English.redo(), "Redo");
     assert_eq!(Language::French.redo(), "Rétablir");
+}
+
+#[test]
+fn tools_follow_the_language() {
+    assert_eq!(Language::French.tool(Tool::Select), "Sélection");
+    assert_eq!(Language::English.tool(Tool::Circle), "Circle");
+    assert_eq!(
+        Language::French.tool_help(Tool::Point),
+        "Clic : placer un point"
+    );
+    assert_eq!(
+        Language::English.tool_help(Tool::Segment),
+        "Click: first point, then second point · Esc: cancel"
+    );
+}
+
+#[test]
+fn creation_alerts_follow_the_language() {
+    assert_eq!(
+        Language::French.cannot_create(),
+        "Impossible de créer l'objet."
+    );
+    assert_eq!(
+        Language::English.creation_failure(&CommandError::IdsExhausted),
+        "This scene has no number left for a new object."
+    );
+    assert_eq!(
+        Language::French.creation_failure(&CommandError::TooDeep(ObjectId(3))),
+        "Une erreur inattendue s'est produite."
+    );
 }
 
 #[test]

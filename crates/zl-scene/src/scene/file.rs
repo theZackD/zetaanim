@@ -6,9 +6,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::draw::genre;
 use crate::{Canvas, Construction, Object, ObjectId, ObjectStyle, Origin, Scene, Timeline};
 
-pub const FORMAT_VERSION: u32 = 0;
+pub const FORMAT_VERSION: u32 = 1;
 pub const MAX_EXPR_DEPTH: usize = 50;
 const RON_RECURSION_LIMIT: usize = 6 * MAX_EXPR_DEPTH + 50;
 pub(super) const ID_LIMIT: u64 = 1 << 53;
@@ -94,7 +95,8 @@ impl Scene {
             timeline: self.timeline.clone(),
         };
 
-        for (id, object) in &self.objects {
+        for id in &self.order {
+            let object = &self.objects[id];
             let dep = object.construction.depth();
             if dep > MAX_EXPR_DEPTH {
                 return Err(io::Error::new(
@@ -138,8 +140,10 @@ impl Scene {
         let scene_file: SceneFile = options.from_str(text).map_err(ron_error)?;
 
         let mut objects: BTreeMap<ObjectId, Object> = BTreeMap::new();
+        let mut order: Vec<ObjectId> = Vec::new();
 
         for entry in scene_file.objects {
+            order.push(entry.id);
             let depth = entry.construction.depth();
             if depth > MAX_EXPR_DEPTH {
                 return Err(io::Error::new(
@@ -170,9 +174,13 @@ impl Scene {
             };
         }
 
+        if version.version < 1 {
+            order.sort_by_key(|id| (genre(&objects[id]), *id));
+        }
         let mut scene = Scene {
             next_id: scene_file.next_id,
             objects,
+            order,
             canvas: scene_file.canvas,
             active_camera: scene_file.active_camera,
             timeline: scene_file.timeline,

@@ -24,6 +24,11 @@ pub struct Theme {
     head: Color32,
     head_height: f32,
     top_bar_height: f32,
+    toolbar_height: f32,
+    tool_size: f32,
+    view_margin: f32,
+    highlight_width: f32,
+    highlight_gap: f32,
     logo: &'static [u8],
     logo_height: f32,
     text_font: &'static [u8],
@@ -31,6 +36,7 @@ pub struct Theme {
     mono_font: &'static [u8],
     text_size: f32,
     accent: Color32,
+    on_accent: Color32,
     muted: Color32,
     stroke: Color32,
     playhead: Color32,
@@ -40,6 +46,8 @@ pub struct Theme {
     line: Color32,
     hover: Color32,
     raised_hover: Color32,
+    saved: Color32,
+    preview: Color32,
 }
 
 #[derive(Clone, Copy)]
@@ -64,6 +72,29 @@ pub struct TimelineStyle {
     pub active_border_width: f32,
 }
 
+#[derive(Clone, Copy)]
+pub struct ToolbarStyle {
+    pub height: f32,
+    pub padding: f32,
+    pub background: Color32,
+    pub line: Color32,
+    pub button: f32,
+    pub icon: Color32,
+    pub selected: Color32,
+    pub selected_icon: Color32,
+    pub hover: Color32,
+    pub help: Color32,
+    pub corner_radius: u8,
+}
+
+#[derive(Clone, Copy)]
+pub struct ViewportStyle {
+    pub background: Color32,
+    pub margin: f32,
+    pub highlight: egui::Stroke,
+    pub highlight_gap: f32,
+}
+
 impl Theme {
     pub fn classic() -> Self {
         Theme {
@@ -79,6 +110,11 @@ impl Theme {
             head: Color32::from_rgb(27, 27, 27),
             head_height: 30.0,
             top_bar_height: 40.0,
+            toolbar_height: 40.0,
+            tool_size: 30.0,
+            view_margin: 6.0,
+            highlight_width: 2.0,
+            highlight_gap: 3.0,
             logo: include_bytes!("../assets/classic.png"),
             logo_height: 20.0,
             text_font: include_bytes!("../assets/fonts/SourceSans3-Regular.ttf"),
@@ -86,6 +122,7 @@ impl Theme {
             mono_font: include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
             text_size: 13.0,
             accent: Color32::from_rgb(31, 114, 208),
+            on_accent: Color32::WHITE,
             muted: Color32::from_rgb(156, 156, 156),
             stroke: Color32::from_rgb(68, 68, 68),
             playhead: Color32::from_rgb(90, 162, 238),
@@ -98,7 +135,9 @@ impl Theme {
             ],
             line: Color32::from_rgb(54, 54, 54),
             hover: Color32::from_rgb(48, 48, 48),
+            saved: Color32::from_rgb(76, 175, 122),
             raised_hover: Color32::from_rgb(58, 58, 58),
+            preview: Color32::from_rgb(24, 24, 24),
         }
     }
 
@@ -125,6 +164,31 @@ impl Theme {
         }
     }
 
+    pub fn toolbar_style(&self) -> ToolbarStyle {
+        ToolbarStyle {
+            height: self.toolbar_height,
+            padding: self.view_margin,
+            background: self.panel,
+            line: self.line,
+            button: self.tool_size,
+            icon: self.text,
+            selected: self.accent,
+            selected_icon: self.on_accent,
+            hover: self.hover,
+            help: self.muted,
+            corner_radius: self.corner_radius,
+        }
+    }
+
+    pub fn viewport_style(&self) -> ViewportStyle {
+        ViewportStyle {
+            background: self.preview,
+            margin: self.view_margin,
+            highlight: egui::Stroke::new(self.highlight_width, self.accent),
+            highlight_gap: self.highlight_gap,
+        }
+    }
+
     pub fn top_bar_height(&self) -> f32 {
         self.top_bar_height
     }
@@ -135,6 +199,10 @@ impl Theme {
 
     pub fn logo_height(&self) -> f32 {
         self.logo_height
+    }
+
+    pub fn file_dot(&self, modified: bool) -> Color32 {
+        if modified { self.accent } else { self.saved }
     }
 
     pub fn tab_accent(&self) -> egui::Stroke {

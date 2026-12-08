@@ -120,20 +120,20 @@ fn property_of(result: Option<ObjectValue>, property: Property) -> Value {
 }
 
 fn assert_vector_close(value: Value, x: f64, y: f64, z: f64) {
-    match value {
-        Value::Vector(p) => assert!(
-            (p.x - x).abs() < EPS && (p.y - y).abs() < EPS && (p.z - z).abs() < EPS,
-            "{p} != ({x}, {y}, {z})"
-        ),
-        other => panic!("expected a vector, got {other:?}"),
-    }
+    let Value::Vector(p) = value else {
+        panic!("expected a vector, got {value:?}");
+    };
+    assert!(
+        (p.x - x).abs() < EPS && (p.y - y).abs() < EPS && (p.z - z).abs() < EPS,
+        "{p} != ({x}, {y}, {z})"
+    );
 }
 
 fn assert_real_close(value: Value, expected: f64) {
-    match value {
-        Value::Real(x) => assert!((x - expected).abs() < EPS, "{x} != {expected}"),
-        other => panic!("expected a real, got {other:?}"),
-    }
+    let Value::Real(x) = value else {
+        panic!("expected a real, got {value:?}");
+    };
+    assert!((x - expected).abs() < EPS, "{x} != {expected}");
 }
 
 #[test]
@@ -377,29 +377,30 @@ fn non_finite_referenced_values_make_objects_undefined() {
 #[test]
 fn evaluated_values_never_carry_negative_zero() {
     let ctx = EvalContext::default();
-    match property_of(
+    let value = property_of(
         number(neg(constant(real(0.0)))).evaluate(&ctx),
         Property::Value,
-    ) {
-        Value::Real(x) => assert!(!x.is_sign_negative()),
-        other => panic!("expected a real, got {other:?}"),
-    }
-    match property_of(
+    );
+    let Value::Real(x) = value else {
+        panic!("expected a real, got {value:?}");
+    };
+    assert!(!x.is_sign_negative());
+    let value = property_of(
         number(neg(constant(complex(4.0, 0.0)))).evaluate(&ctx),
         Property::Value,
-    ) {
-        Value::Complex(z) => assert!(!z.im.is_sign_negative()),
-        other => panic!("expected a complex, got {other:?}"),
-    }
-    match property_of(
+    );
+    let Value::Complex(z) = value else {
+        panic!("expected a complex, got {value:?}");
+    };
+    assert!(!z.im.is_sign_negative());
+    let value = property_of(
         point(neg(constant(vector(0.0, 0.0, 0.0)))).evaluate(&ctx),
         Property::Position,
-    ) {
-        Value::Vector(p) => {
-            assert!(!p.x.is_sign_negative() && !p.y.is_sign_negative() && !p.z.is_sign_negative())
-        }
-        other => panic!("expected a vector, got {other:?}"),
-    }
+    );
+    let Value::Vector(p) = value else {
+        panic!("expected a vector, got {value:?}");
+    };
+    assert!(!p.x.is_sign_negative() && !p.y.is_sign_negative() && !p.z.is_sign_negative());
 }
 
 #[test]
@@ -527,10 +528,11 @@ fn circle_with_zero_radius_is_defined() {
     );
     let from_negative_zero = circle(center(), neg(constant(real(0.0)))).evaluate(&ctx);
     assert_eq!(from_negative_zero, expected);
-    match property_of(from_negative_zero, Property::Radius) {
-        Value::Real(r) => assert!(!r.is_sign_negative()),
-        other => panic!("expected a real, got {other:?}"),
-    }
+    let radius = property_of(from_negative_zero, Property::Radius);
+    let Value::Real(r) = radius else {
+        panic!("expected a real, got {radius:?}");
+    };
+    assert!(!r.is_sign_negative());
 }
 
 #[test]

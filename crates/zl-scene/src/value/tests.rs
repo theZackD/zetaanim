@@ -95,15 +95,13 @@ fn finite_keeps_ordinary_values() {
 }
 
 fn assert_complex_close(value: Option<Value>, re: f64, im: f64) {
-    match value {
-        Some(Value::Complex(c)) => {
-            assert!(
-                (c.re - re).abs() < 1e-12 && (c.im - im).abs() < 1e-12,
-                "{c}"
-            );
-        }
-        other => panic!("expected a complex, got {other:?}"),
-    }
+    let Some(Value::Complex(c)) = value else {
+        panic!("expected a complex, got {value:?}");
+    };
+    assert!(
+        (c.re - re).abs() < 1e-12 && (c.im - im).abs() < 1e-12,
+        "{c}"
+    );
 }
 
 #[test]
@@ -357,5 +355,72 @@ fn interpolation_with_a_non_finite_weight_target_or_difference_is_undefined() {
             None,
             "weight {weight}"
         );
+    }
+}
+
+type Operation = fn(&Value, &Value) -> Option<Value>;
+
+type DefinedPairs = [[bool; 3]; 3];
+
+#[test]
+fn every_pair_of_kinds_is_decided() {
+    let kinds = [real(2.0), complex(1.0, 1.0), vector(1.0, 2.0, 3.0)];
+    let operations: [(&str, Operation, DefinedPairs); 5] = [
+        (
+            "add",
+            Value::add,
+            [
+                [true, true, false],
+                [true, true, false],
+                [false, false, true],
+            ],
+        ),
+        (
+            "sub",
+            Value::sub,
+            [
+                [true, true, false],
+                [true, true, false],
+                [false, false, true],
+            ],
+        ),
+        (
+            "mul",
+            Value::mul,
+            [
+                [true, true, true],
+                [true, true, false],
+                [true, false, false],
+            ],
+        ),
+        (
+            "div",
+            Value::div,
+            [
+                [true, true, false],
+                [true, true, false],
+                [true, false, false],
+            ],
+        ),
+        (
+            "pow",
+            Value::pow,
+            [
+                [true, true, false],
+                [true, true, false],
+                [false, false, false],
+            ],
+        ),
+    ];
+    for (name, operation, defined) in operations {
+        for (i, a) in kinds.iter().enumerate() {
+            for (j, b) in kinds.iter().enumerate() {
+                assert_eq!(
+                    operation(a, b).is_some(),
+                    defined[i][j],
+                    "{name}({a:?}, {b:?})"
+                );
+            }
+        }
     }
 }

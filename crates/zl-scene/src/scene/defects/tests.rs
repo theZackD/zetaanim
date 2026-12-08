@@ -63,6 +63,7 @@ fn a_long_cycle_from_a_file_keeps_commands_fast() {
     let command = Command::InsertObject {
         id,
         object: Box::new(with_value("q", nested(1))),
+        index: 0,
     };
     let start = Instant::now();
     assert_eq!(history.execute(command), Ok(()));
@@ -76,6 +77,7 @@ fn an_object_deeper_than_the_file_allows_is_refused() {
     let deepest = Command::InsertObject {
         id,
         object: Box::new(with_value("a", nested(MAX_EXPR_DEPTH))),
+        index: 0,
     };
     assert_eq!(history.execute(deepest), Ok(()));
     let id = history.reserve_id().unwrap();
@@ -83,6 +85,7 @@ fn an_object_deeper_than_the_file_allows_is_refused() {
     let too_deep = Command::InsertObject {
         id,
         object: Box::new(with_value("b", nested(MAX_EXPR_DEPTH + 1))),
+        index: 0,
     };
     assert_eq!(history.execute(too_deep), Err(CommandError::TooDeep(id)));
     assert_eq!(*history.scene(), before);

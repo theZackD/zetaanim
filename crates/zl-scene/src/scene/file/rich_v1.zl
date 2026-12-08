@@ -1,0 +1,260 @@
+(
+    version: 1,
+    next_id: 9,
+    canvas: (
+        format: Square,
+        background: (
+            r: 10,
+            g: 20,
+            b: 30,
+            a: 255,
+        ),
+        foreground: (
+            r: 240,
+            g: 240,
+            b: 240,
+            a: 255,
+        ),
+    ),
+    active_camera: Some(8),
+    objects: [
+        (
+            id: 0,
+            name: "alpha",
+            origin: Script,
+            construction: Number(
+                value: Constant(Real(0.5)),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 7,
+            name: "g",
+            origin: Script,
+            construction: Number(
+                value: Call(
+                    callee: User(0),
+                    args: [
+                        Constant(Real(1.0)),
+                        Time,
+                    ],
+                ),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 8,
+            name: "camera",
+            origin: Script,
+            construction: Camera(
+                center: Constant(Vector((1.5, -0.5, 0.0))),
+                extent: Constant(Real(6.0)),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 3,
+            name: "OA",
+            origin: Script,
+            construction: Segment(
+                start: Reference(
+                    object: 1,
+                    property: Position,
+                ),
+                end: Reference(
+                    object: 2,
+                    property: Position,
+                ),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 4,
+            name: "C",
+            origin: Script,
+            construction: Circle(
+                center: Reference(
+                    object: 1,
+                    property: Position,
+                ),
+                radius: Constant(Complex((2.0, 0.0))),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 5,
+            name: "f",
+            origin: Script,
+            construction: Graph(
+                variable: "x",
+                expression: Call(
+                    callee: BuiltIn(Sqrt),
+                    args: [
+                        Variable("x"),
+                    ],
+                ),
+                from: Constant(Real(0.0)),
+                to: Constant(Real(4.0)),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 6,
+            name: "spiral",
+            origin: Script,
+            construction: Curve(
+                variable: "t",
+                position: Vector(
+                    x: Variable("t"),
+                    y: Unary(
+                        op: Neg,
+                        arg: Variable("t"),
+                    ),
+                    z: Constant(Real(0.0)),
+                ),
+                from: Constant(Real(-1.0)),
+                to: Constant(Real(1.0)),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+        (
+            id: 1,
+            name: "O",
+            origin: Mouse,
+            construction: Point(
+                position: Constant(Vector((1.0, -2.0, 0.0))),
+            ),
+            style: (
+                color: Some((
+                    r: 200,
+                    g: 30,
+                    b: 30,
+                    a: 255,
+                )),
+                width: 3.0,
+                line: Dashed,
+                fill: Some((
+                    r: 250,
+                    g: 240,
+                    b: 200,
+                    a: 255,
+                )),
+                point_radius: 6.0,
+            ),
+        ),
+        (
+            id: 2,
+            name: "A",
+            origin: Script,
+            construction: Point(
+                position: Vector(
+                    x: Call(
+                        callee: BuiltIn(Sin),
+                        args: [
+                            Reference(
+                                object: 0,
+                                property: Value,
+                            ),
+                        ],
+                    ),
+                    y: Binary(
+                        op: Pow,
+                        left: Time,
+                        right: Constant(Real(2.0)),
+                    ),
+                    z: Constant(Real(0.0)),
+                ),
+            ),
+            style: (
+                color: None,
+                width: 4.0,
+                line: Solid,
+                fill: None,
+                point_radius: 8.0,
+            ),
+        ),
+    ],
+    timeline: (
+        steps: [
+            (
+                animations: [
+                    (
+                        object: 8,
+                        property: Extent,
+                        to: Real(4.0),
+                        duration: 2.0,
+                        delay: 0.5,
+                        easing: Smooth,
+                    ),
+                    (
+                        object: 0,
+                        property: Value,
+                        to: Real(6.283185307179586),
+                        duration: 2.0,
+                        delay: 0.5,
+                        easing: Wiggle(
+                            wiggles: 3.0,
+                        ),
+                    ),
+                    (
+                        object: 1,
+                        property: Position,
+                        to: Vector((0.0, 1.0, 0.0)),
+                        duration: 2.0,
+                        delay: 0.5,
+                        easing: ThereAndBackPause(
+                            pause_ratio: 0.25,
+                        ),
+                    ),
+                ],
+                pause: 1.0,
+            ),
+            (
+                animations: [],
+                pause: 0.5,
+            ),
+        ],
+    ),
+)

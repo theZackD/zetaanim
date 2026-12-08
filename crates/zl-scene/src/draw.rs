@@ -7,7 +7,6 @@ use crate::{
 };
 
 const TOLERANCE: f64 = 0.1;
-pub(crate) const LAYER_COUNT: u8 = 3;
 const GRID: u32 = 64;
 const OFFSET: f64 = 0.381966;
 const MAX_DEPTH: u32 = 10;
@@ -133,13 +132,23 @@ fn stroke(style: &ObjectStyle, color: Color) -> Option<Stroke> {
     })
 }
 
-pub(crate) fn draw_layer(value: &ObjectValue, style: &ObjectStyle) -> Option<u8> {
-    match value {
-        ObjectValue::Number(_) | ObjectValue::Camera { .. } => None,
-        ObjectValue::Circle { .. } if style.fill.is_some() => Some(0),
-        ObjectValue::Segment { .. } | ObjectValue::Circle { .. } => Some(1),
-        ObjectValue::Point(_) => Some(2),
-        ObjectValue::Curve { .. } => Some(1),
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Genre {
+    Hidden,
+    Surface,
+    Line,
+    Point,
+}
+
+pub(crate) fn genre(object: &Object) -> Genre {
+    match &object.construction {
+        Construction::Number { .. } | Construction::Camera { .. } => Genre::Hidden,
+        Construction::Circle { .. } if object.style.fill.is_some() => Genre::Surface,
+        Construction::Segment { .. }
+        | Construction::Circle { .. }
+        | Construction::Graph { .. }
+        | Construction::Curve { .. } => Genre::Line,
+        Construction::Point { .. } => Genre::Point,
     }
 }
 

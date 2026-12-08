@@ -1,3 +1,4 @@
+use crate::file_menu::{self, FileAction};
 use crate::language::Language;
 use eframe::egui;
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -14,12 +15,19 @@ pub struct Logo<'a> {
     pub height: f32,
 }
 
+pub struct FileStatus<'a> {
+    pub name: &'a str,
+    pub modified: bool,
+    pub dot: egui::Color32,
+}
+
 pub struct HistoryState {
     pub can_undo: bool,
     pub can_redo: bool,
 }
 
 pub enum Action {
+    File(FileAction),
     Undo,
     Redo,
 }
@@ -34,7 +42,7 @@ pub fn show(
     ui: &mut egui::Ui,
     height: f32,
     logo: Logo,
-    file_name: &str,
+    file: FileStatus,
     history: HistoryState,
     language: &mut Language,
 ) -> Option<Action> {
@@ -68,8 +76,11 @@ pub fn show(
                         );
                     }
                 }
+                if let Some(chosen) = file_menu::menu(ui, *language) {
+                    action = Some(Action::File(chosen));
+                }
                 ui.separator();
-                ui.weak(file_name);
+                file_status(ui, &file, *language);
                 ui.separator();
                 let undo = format!("{} ({})", language.undo(), ui.ctx().format_shortcut(&UNDO));
                 if history_button(ui, Arrow::Back, history.can_undo, &undo) {
@@ -86,6 +97,18 @@ pub fn show(
             });
         });
     action
+}
+
+fn file_status(ui: &mut egui::Ui, file: &FileStatus, language: Language) {
+    let status = if file.modified {
+        language.unsaved_changes()
+    } else {
+        language.saved()
+    };
+    let (rect, dot) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+    ui.painter().circle_filled(rect.center(), 4.0, file.dot);
+    dot.on_hover_text(status);
+    ui.weak(file.name).on_hover_text(status);
 }
 
 fn history_button(ui: &mut egui::Ui, arrow: Arrow, enabled: bool, tooltip: &str) -> bool {

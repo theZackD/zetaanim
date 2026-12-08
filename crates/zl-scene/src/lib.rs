@@ -18,6 +18,7 @@ pub use canvas::*;
 pub use command::*;
 pub use eval::*;
 pub use expr::*;
+pub use glam::{DVec2, DVec3};
 pub use history::*;
 pub use id::*;
 pub use object::*;

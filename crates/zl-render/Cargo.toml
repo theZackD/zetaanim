@@ -8,3 +8,6 @@ license = "GPL-3.0-or-later"
 tiny-skia = { workspace = true }
 zl-primitives = {path = "../zl-primitives"}
 kurbo = { workspace = true }
+
+[lints]
+workspace = true

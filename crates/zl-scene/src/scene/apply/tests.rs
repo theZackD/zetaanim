@@ -30,19 +30,97 @@ fn scene_with_steps() -> Scene {
 fn assert_round_trip(scene: &mut Scene, command: Command) {
     let before = scene.clone();
     let inverse = scene.apply(command).expect("the command must apply");
+    scene.assert_order_matches_objects();
     let after = scene.clone();
     let redo = scene.apply(inverse).expect("the inverse must apply");
+    scene.assert_order_matches_objects();
     assert_eq!(*scene, before, "undo must give back the scene before");
     scene.apply(redo).expect("the redo must apply");
+    scene.assert_order_matches_objects();
     assert_eq!(*scene, after, "redo must give back the scene after");
 }
 
 fn assert_refused(scene: &mut Scene, command: Command, error: CommandError) {
     let before = scene.clone();
     assert_eq!(scene.apply(command), Err(error));
+    scene.assert_order_matches_objects();
     assert_eq!(
         *scene, before,
         "a refused command must not change the scene"
+    );
+}
+
+fn scene_with_numbers() -> (Scene, [ObjectId; 3]) {
+    let mut scene = Scene::new();
+    let a = scene.add(number("a", 1.0));
+    let b = scene.add(number("b", 2.0));
+    let c = scene.add(number("c", 3.0));
+    (scene, [a, b, c])
+}
+
+#[test]
+fn moving_an_object_can_be_undone_and_redone() {
+    for index in [0, 1, 2] {
+        let (mut scene, [a, _, _]) = scene_with_numbers();
+        assert_round_trip(&mut scene, Command::MoveObject { id: a, index });
+    }
+}
+
+#[test]
+fn an_object_moves_to_its_index_in_the_list_without_it() {
+    let (mut scene, [a, b, c]) = scene_with_numbers();
+    scene
+        .apply(Command::MoveObject { id: a, index: 2 })
+        .unwrap();
+    assert_eq!(scene.order, vec![b, c, a]);
+    scene
+        .apply(Command::MoveObject { id: c, index: 0 })
+        .unwrap();
+    assert_eq!(scene.order, vec![c, b, a]);
+}
+
+#[test]
+fn an_object_is_inserted_at_its_index() {
+    let (mut scene, [a, b, c]) = scene_with_numbers();
+    let d = scene.reserve_id().unwrap();
+    let command = Command::InsertObject {
+        id: d,
+        object: Box::new(number("d", 4.0)),
+        index: 1,
+    };
+    scene.apply(command).unwrap();
+    assert_eq!(scene.order, vec![a, d, b, c]);
+}
+
+#[test]
+fn undoing_a_removal_puts_the_object_back_at_its_index() {
+    let (mut scene, [a, b, c]) = scene_with_numbers();
+    let inverse = scene.apply(Command::RemoveObject { id: b }).unwrap();
+    assert_eq!(scene.order, vec![a, c]);
+    scene.apply(inverse).unwrap();
+    assert_eq!(scene.order, vec![a, b, c]);
+}
+
+#[test]
+fn an_index_outside_the_list_is_refused() {
+    let (mut scene, [a, _, _]) = scene_with_numbers();
+    let d = scene.reserve_id().unwrap();
+    let insert = Command::InsertObject {
+        id: d,
+        object: Box::new(number("d", 4.0)),
+        index: 4,
+    };
+    assert_refused(&mut scene, insert, CommandError::IndexOutOfRange(4));
+    let too_far = Command::MoveObject { id: a, index: 3 };
+    assert_refused(&mut scene, too_far, CommandError::IndexOutOfRange(3));
+    let unknown = Command::MoveObject {
+        id: ObjectId(7),
+        index: 0,
+    };
+    assert_refused(
+        &mut scene,
+        unknown,
+        CommandError::UnknownObject(ObjectId(7)),
     );
 }
 
@@ -54,6 +132,7 @@ fn inserting_an_object_can_be_undone_and_redone() {
     let command = Command::InsertObject {
         id,
         object: Box::new(number("b", 2.0)),
+        index: 0,
     };
     assert_round_trip(&mut scene, command);
 }
@@ -75,7 +154,8 @@ fn undoing_a_removal_puts_the_object_back_under_its_id() {
         inverse,
         Command::InsertObject {
             id: a,
-            object: Box::new(number("a", 1.0))
+            object: Box::new(number("a", 1.0)),
+            index: 0,
         }
     );
     scene.apply(inverse).unwrap();
@@ -89,6 +169,7 @@ fn inserting_needs_a_reserved_id() {
     let command = Command::InsertObject {
         id: ObjectId(1),
         object: Box::new(number("b", 2.0)),
+        index: 0,
     };
     assert_refused(
         &mut scene,
@@ -104,6 +185,7 @@ fn inserting_on_a_taken_id_is_refused() {
     let command = Command::InsertObject {
         id: a,
         object: Box::new(number("b", 2.0)),
+        index: 0,
     };
     assert_refused(&mut scene, command, CommandError::IdTaken(a));
 }
@@ -117,6 +199,7 @@ fn a_group_can_be_undone_and_redone() {
         Command::InsertObject {
             id: b,
             object: Box::new(number("b", 2.0)),
+            index: 0,
         },
         Command::RemoveObject { id: a },
     ]);
@@ -132,6 +215,7 @@ fn a_group_is_undone_in_reverse_order() {
         Command::InsertObject {
             id: b,
             object: Box::new(number("b", 2.0)),
+            index: 0,
         },
         Command::RemoveObject { id: b },
     ]);
@@ -147,6 +231,7 @@ fn a_failing_group_changes_nothing() {
         Command::InsertObject {
             id: b,
             object: Box::new(number("b", 2.0)),
+            index: 0,
         },
         Command::RemoveObject { id: ObjectId(7) },
     ]);
@@ -161,6 +246,7 @@ fn a_failing_nested_group_changes_nothing() {
     let insert_b = Command::InsertObject {
         id: b,
         object: Box::new(number("b", 2.0)),
+        index: 0,
     };
     let group = Command::Group(vec![
         Command::RemoveObject { id: a },

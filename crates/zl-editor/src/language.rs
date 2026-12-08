@@ -1,5 +1,7 @@
+use crate::file_menu::FileProblem;
 use crate::panels::Panel;
-use zl_scene::{CanvasFormat, Easing, Property, Value};
+use crate::tools::Tool;
+use zl_scene::{CanvasFormat, CommandError, Easing, Property, Value};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Language {
@@ -106,6 +108,150 @@ impl Language {
         }
     }
 
+    pub fn file(self) -> &'static str {
+        match self {
+            Language::English => "File",
+            Language::French => "Fichier",
+        }
+    }
+
+    pub fn new_document(self) -> &'static str {
+        match self {
+            Language::English => "New",
+            Language::French => "Nouveau",
+        }
+    }
+
+    pub fn open(self) -> &'static str {
+        match self {
+            Language::English => "Open…",
+            Language::French => "Ouvrir…",
+        }
+    }
+
+    pub fn save(self) -> &'static str {
+        match self {
+            Language::English => "Save",
+            Language::French => "Enregistrer",
+        }
+    }
+
+    pub fn save_as(self) -> &'static str {
+        match self {
+            Language::English => "Save As…",
+            Language::French => "Enregistrer sous…",
+        }
+    }
+
+    pub fn scene_files(self) -> &'static str {
+        match self {
+            Language::English => "ZetaAnim scene",
+            Language::French => "Scène ZetaAnim",
+        }
+    }
+
+    pub fn dont_save(self) -> &'static str {
+        match self {
+            Language::English => "Don't Save",
+            Language::French => "Ne pas enregistrer",
+        }
+    }
+
+    pub fn cancel(self) -> &'static str {
+        match self {
+            Language::English => "Cancel",
+            Language::French => "Annuler",
+        }
+    }
+
+    pub fn save_changes(self, name: &str) -> String {
+        match self {
+            Language::English => format!("Do you want to save the changes made to “{name}”?"),
+            Language::French => format!("Enregistrer les modifications de « {name} » ?"),
+        }
+    }
+
+    pub fn changes_will_be_lost(self) -> &'static str {
+        match self {
+            Language::English => "Your changes will be lost if you don't save them.",
+            Language::French => "Sinon, elles seront perdues.",
+        }
+    }
+
+    pub fn cannot_open(self, name: &str) -> String {
+        match self {
+            Language::English => format!("“{name}” could not be opened."),
+            Language::French => format!("Impossible d'ouvrir « {name} »."),
+        }
+    }
+
+    pub fn cannot_save(self, name: &str) -> String {
+        match self {
+            Language::English => format!("“{name}” could not be saved."),
+            Language::French => format!("Impossible d'enregistrer « {name} »."),
+        }
+    }
+
+    pub fn open_failure(self, problem: FileProblem) -> &'static str {
+        match self {
+            Language::English => match problem {
+                FileProblem::Missing => "The file cannot be found.",
+                FileProblem::Denied => "You don't have permission to read this file.",
+                FileProblem::Invalid => "This file is damaged.",
+                FileProblem::Newer => {
+                    "This file comes from a newer version of ZetaAnim. Update ZetaAnim to open it."
+                }
+                FileProblem::DiskFull | FileProblem::Unexpected => "An unexpected error occurred.",
+            },
+            Language::French => match problem {
+                FileProblem::Missing => "Le fichier est introuvable.",
+                FileProblem::Denied => "Vous n'avez pas l'autorisation de lire ce fichier.",
+                FileProblem::Invalid => "Ce fichier est abîmé.",
+                FileProblem::Newer => {
+                    "Ce fichier vient d'une version plus récente de ZetaAnim : mettez ZetaAnim à jour pour l'ouvrir."
+                }
+                FileProblem::DiskFull | FileProblem::Unexpected => {
+                    "Une erreur inattendue s'est produite."
+                }
+            },
+        }
+    }
+
+    pub fn save_failure(self, problem: FileProblem) -> &'static str {
+        match self {
+            Language::English => match problem {
+                FileProblem::Missing => "The chosen folder cannot be found.",
+                FileProblem::Denied => "You don't have permission to write in this folder.",
+                FileProblem::DiskFull => "The disk is full.",
+                FileProblem::Invalid => "This scene cannot be written to a file.",
+                FileProblem::Newer | FileProblem::Unexpected => "An unexpected error occurred.",
+            },
+            Language::French => match problem {
+                FileProblem::Missing => "Le dossier choisi est introuvable.",
+                FileProblem::Denied => "Vous n'avez pas l'autorisation d'écrire dans ce dossier.",
+                FileProblem::DiskFull => "Le disque est plein.",
+                FileProblem::Invalid => "Cette scène ne peut pas être écrite dans un fichier.",
+                FileProblem::Newer | FileProblem::Unexpected => {
+                    "Une erreur inattendue s'est produite."
+                }
+            },
+        }
+    }
+
+    pub fn saved(self) -> &'static str {
+        match self {
+            Language::English => "Saved",
+            Language::French => "Enregistré",
+        }
+    }
+
+    pub fn unsaved_changes(self) -> &'static str {
+        match self {
+            Language::English => "Unsaved changes",
+            Language::French => "Modifications non enregistrées",
+        }
+    }
+
     pub fn undo(self) -> &'static str {
         match self {
             Language::English => "Undo",
@@ -117,6 +263,76 @@ impl Language {
         match self {
             Language::English => "Redo",
             Language::French => "Rétablir",
+        }
+    }
+
+    pub fn tool(self, tool: Tool) -> &'static str {
+        match self {
+            Language::English => match tool {
+                Tool::Select => "Select",
+                Tool::Point => "Point",
+                Tool::Segment => "Segment",
+                Tool::Circle => "Circle",
+            },
+            Language::French => match tool {
+                Tool::Select => "Sélection",
+                Tool::Point => "Point",
+                Tool::Segment => "Segment",
+                Tool::Circle => "Cercle",
+            },
+        }
+    }
+
+    pub fn tool_help(self, tool: Tool) -> &'static str {
+        match self {
+            Language::English => match tool {
+                Tool::Select => "Click: select an object",
+                Tool::Point => "Click: place a point",
+                Tool::Segment => "Click: first point, then second point · Esc: cancel",
+                Tool::Circle => "Click: center, then a point on the circle · Esc: cancel",
+            },
+            Language::French => match tool {
+                Tool::Select => "Clic : sélectionner un objet",
+                Tool::Point => "Clic : placer un point",
+                Tool::Segment => "Clic : premier point, puis second point · Échap : annuler",
+                Tool::Circle => "Clic : centre, puis un point du cercle · Échap : annuler",
+            },
+        }
+    }
+
+    pub fn cannot_create(self) -> &'static str {
+        match self {
+            Language::English => "The object could not be created.",
+            Language::French => "Impossible de créer l'objet.",
+        }
+    }
+
+    pub fn creation_failure(self, error: &CommandError) -> &'static str {
+        match self {
+            Language::English => match error {
+                CommandError::IdsExhausted => "This scene has no number left for a new object.",
+                CommandError::IdNotReserved(_)
+                | CommandError::IdTaken(_)
+                | CommandError::UnknownObject(_)
+                | CommandError::StepOutOfRange(_)
+                | CommandError::IndexOutOfRange(_)
+                | CommandError::Cycle(_)
+                | CommandError::OrphanReference(_)
+                | CommandError::TooDeep(_) => "An unexpected error occurred.",
+            },
+            Language::French => match error {
+                CommandError::IdsExhausted => {
+                    "Cette scène n'a plus de numéro disponible pour un nouvel objet."
+                }
+                CommandError::IdNotReserved(_)
+                | CommandError::IdTaken(_)
+                | CommandError::UnknownObject(_)
+                | CommandError::StepOutOfRange(_)
+                | CommandError::IndexOutOfRange(_)
+                | CommandError::Cycle(_)
+                | CommandError::OrphanReference(_)
+                | CommandError::TooDeep(_) => "Une erreur inattendue s'est produite.",
+            },
         }
     }
 

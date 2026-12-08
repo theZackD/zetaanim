@@ -17,20 +17,20 @@ fn call(f: BuiltInFn, args: &[Value]) -> Option<Value> {
 }
 
 fn real_close(value: Option<Value>, expected: f64) {
-    match value {
-        Some(Value::Real(x)) => assert!((x - expected).abs() < 1e-12, "{x} != {expected}"),
-        other => panic!("expected a real {expected}, got {other:?}"),
-    }
+    let Some(Value::Real(x)) = value else {
+        panic!("expected a real {expected}, got {value:?}");
+    };
+    assert!((x - expected).abs() < 1e-12, "{x} != {expected}");
 }
 
 fn complex_close(value: Option<Value>, re: f64, im: f64) {
-    match value {
-        Some(Value::Complex(z)) => assert!(
-            (z.re - re).abs() < 1e-12 && (z.im - im).abs() < 1e-12,
-            "{z} != {re} + {im}i"
-        ),
-        other => panic!("expected a complex, got {other:?}"),
-    }
+    let Some(Value::Complex(z)) = value else {
+        panic!("expected a complex, got {value:?}");
+    };
+    assert!(
+        (z.re - re).abs() < 1e-12 && (z.im - im).abs() < 1e-12,
+        "{z} != {re} + {im}i"
+    );
 }
 
 #[test]
@@ -285,4 +285,37 @@ fn truly_complex_values_are_rejected_where_a_real_is_required() {
 fn near_real_tolerance_scales_with_magnitude() {
     assert_eq!(call(BuiltInFn::Floor, &[c(1e12, 1e-3)]), Some(r(1e12)));
     assert_eq!(call(BuiltInFn::Floor, &[c(0.5, 1e-3)]), None);
+}
+
+#[test]
+fn two_value_functions_decide_every_pair_of_kinds() {
+    let kinds = [r(2.0), c(1.0, 1.0), v(1.0, 2.0, 3.0)];
+    let only_vectors = [
+        [false, false, false],
+        [false, false, false],
+        [false, false, true],
+    ];
+    let functions = [
+        (BuiltInFn::Dot, only_vectors),
+        (BuiltInFn::Cross, only_vectors),
+        (
+            BuiltInFn::Log,
+            [
+                [true, true, false],
+                [true, true, false],
+                [false, false, false],
+            ],
+        ),
+    ];
+    for (function, defined) in functions {
+        for (i, a) in kinds.iter().enumerate() {
+            for (j, b) in kinds.iter().enumerate() {
+                assert_eq!(
+                    call(function, &[a.clone(), b.clone()]).is_some(),
+                    defined[i][j],
+                    "{function:?}({a:?}, {b:?})"
+                );
+            }
+        }
+    }
 }

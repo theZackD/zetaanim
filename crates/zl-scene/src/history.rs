@@ -6,6 +6,7 @@ pub struct History {
     redo: Vec<Command>,
     revision: u64,
     merging: bool,
+    saved: Option<usize>,
 }
 
 impl History {
@@ -16,6 +17,7 @@ impl History {
             redo: Vec::new(),
             revision: 0,
             merging: false,
+            saved: Some(0),
         }
     }
 
@@ -25,6 +27,15 @@ impl History {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub fn is_modified(&self) -> bool {
+        self.saved != Some(self.undo.len())
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.merging = false;
+        self.saved = Some(self.undo.len());
     }
 
     pub fn can_undo(&self) -> bool {
@@ -42,14 +53,15 @@ impl History {
     pub fn execute(&mut self, command: Command) -> Result<(), CommandError> {
         self.merging = false;
         let inverse = self.checked_apply(command)?;
+        self.drop_redo();
         self.undo.push(inverse);
-        self.redo.clear();
         self.revision += 1;
         Ok(())
     }
 
     pub fn execute_merging(&mut self, command: Command) -> Result<(), CommandError> {
         let inverse = self.checked_apply(command)?;
+        self.drop_redo();
         let merges = self.merging
             && self
                 .undo
@@ -59,13 +71,19 @@ impl History {
             self.undo.push(inverse);
             self.merging = true;
         }
-        self.redo.clear();
         self.revision += 1;
         Ok(())
     }
 
     pub fn close_merge(&mut self) {
         self.merging = false;
+    }
+
+    fn drop_redo(&mut self) {
+        self.redo.clear();
+        if self.saved.is_some_and(|depth| depth > self.undo.len()) {
+            self.saved = None;
+        }
     }
 
     fn checked_apply(&mut self, command: Command) -> Result<Command, CommandError> {

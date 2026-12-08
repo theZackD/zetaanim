@@ -27,11 +27,14 @@ fn with_value(name: &str, value: Expr) -> Object {
 
 fn insert(history: &mut History, object: Object) -> ObjectId {
     let id = history.reserve_id().unwrap();
+    let index = history.scene().default_index(&object);
     let command = Command::InsertObject {
         id,
         object: Box::new(object),
+        index,
     };
     history.execute(command).unwrap();
+    history.scene().assert_order_matches_objects();
     id
 }
 
@@ -46,6 +49,7 @@ fn assert_refused(history: &mut History, command: Command, error: CommandError) 
     let scene = history.scene().clone();
     let revision = history.revision();
     assert_eq!(history.execute(command), Err(error));
+    history.scene().assert_order_matches_objects();
     assert_eq!(
         *history.scene(),
         scene,
@@ -76,6 +80,7 @@ fn undo_and_redo_walk_through_the_history() {
     let command = Command::InsertObject {
         id,
         object: Box::new(number("a", 1.0)),
+        index: 0,
     };
     history.execute(command).unwrap();
     let after = history.scene().clone();
@@ -123,6 +128,7 @@ fn the_revision_moves_with_every_change_of_the_scene() {
     let command = Command::InsertObject {
         id: a,
         object: Box::new(number("a", 1.0)),
+        index: 0,
     };
     history.execute(command).unwrap();
     assert_eq!(history.revision(), 1);
@@ -159,6 +165,7 @@ fn an_insertion_cannot_close_a_cycle_through_an_orphan_reference() {
     let command = Command::InsertObject {
         id,
         object: Box::new(copy_of("b", a)),
+        index: 0,
     };
     assert_refused(&mut history, command, CommandError::Cycle(a));
 }
@@ -236,6 +243,7 @@ fn a_cycle_from_a_file_does_not_block_other_commands() {
     let command = Command::InsertObject {
         id,
         object: Box::new(number("c", 3.0)),
+        index: 0,
     };
     assert_eq!(history.execute(command), Ok(()));
 }
@@ -312,6 +320,75 @@ fn merging_never_mixes_different_targets() {
     assert_eq!(history.scene().canvas(), canvas(CanvasFormat::Portrait));
     history.undo();
     assert_eq!(history.scene().canvas(), Canvas::default());
+}
+
+#[test]
+fn a_new_history_is_not_modified() {
+    let history = History::new(Scene::new());
+    assert!(!history.is_modified());
+}
+
+#[test]
+fn a_command_modifies_the_scene_and_saving_clears_it() {
+    let mut history = History::new(Scene::new());
+    insert(&mut history, number("a", 1.0));
+    assert!(history.is_modified());
+    history.mark_saved();
+    assert!(!history.is_modified());
+}
+
+#[test]
+fn undoing_back_to_the_saved_state_is_not_a_modification() {
+    let mut history = History::new(Scene::new());
+    insert(&mut history, number("a", 1.0));
+    history.mark_saved();
+    insert(&mut history, number("b", 2.0));
+    assert!(history.is_modified());
+    history.undo();
+    assert!(!history.is_modified());
+    history.redo();
+    assert!(history.is_modified());
+}
+
+#[test]
+fn undoing_past_the_saved_state_is_a_modification() {
+    let mut history = History::new(Scene::new());
+    insert(&mut history, number("a", 1.0));
+    history.mark_saved();
+    history.undo();
+    assert!(history.is_modified());
+    history.redo();
+    assert!(!history.is_modified());
+}
+
+#[test]
+fn a_new_command_after_undoing_loses_the_saved_state_for_good() {
+    let mut history = History::new(Scene::new());
+    insert(&mut history, number("a", 1.0));
+    insert(&mut history, number("b", 2.0));
+    history.mark_saved();
+    history.undo();
+    history.undo();
+    insert(&mut history, number("c", 3.0));
+    assert!(history.is_modified());
+    history.undo();
+    assert!(history.is_modified());
+    history.redo();
+    assert!(history.is_modified());
+}
+
+#[test]
+fn saving_closes_the_merge() {
+    let mut history = History::new(Scene::new());
+    let portrait = Command::SetCanvas(canvas(CanvasFormat::Portrait));
+    history.execute_merging(portrait).unwrap();
+    history.mark_saved();
+    let square = Command::SetCanvas(canvas(CanvasFormat::Square));
+    history.execute_merging(square).unwrap();
+    assert!(history.is_modified());
+    history.undo();
+    assert!(!history.is_modified());
+    assert_eq!(history.scene().canvas(), canvas(CanvasFormat::Portrait));
 }
 
 #[test]
