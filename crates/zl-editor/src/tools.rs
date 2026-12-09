@@ -1,6 +1,7 @@
 use crate::language::Language;
 use crate::theme::ToolbarStyle;
 use eframe::egui;
+use zl_scene::Reorder;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tool {
@@ -8,10 +9,17 @@ pub enum Tool {
     Point,
     Segment,
     Circle,
+    PointOn,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 4] = [Tool::Select, Tool::Point, Tool::Segment, Tool::Circle];
+    pub const ALL: [Tool; 5] = [
+        Tool::Select,
+        Tool::Point,
+        Tool::Segment,
+        Tool::Circle,
+        Tool::PointOn,
+    ];
 
     fn shortcut(self) -> egui::KeyboardShortcut {
         let key = match self {
@@ -19,15 +27,57 @@ impl Tool {
             Tool::Point => egui::Key::P,
             Tool::Segment => egui::Key::S,
             Tool::Circle => egui::Key::C,
+            Tool::PointOn => egui::Key::O,
         };
         egui::KeyboardShortcut::new(egui::Modifiers::NONE, key)
     }
 }
 
+pub const SELECT_ALL: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::A);
+
+const REORDERS: [(egui::KeyboardShortcut, Reorder); 4] = [
+    (
+        egui::KeyboardShortcut::new(
+            egui::Modifiers::ALT
+                .plus(egui::Modifiers::COMMAND)
+                .plus(egui::Modifiers::SHIFT),
+            egui::Key::ArrowUp,
+        ),
+        Reorder::Front,
+    ),
+    (
+        egui::KeyboardShortcut::new(
+            egui::Modifiers::ALT
+                .plus(egui::Modifiers::COMMAND)
+                .plus(egui::Modifiers::SHIFT),
+            egui::Key::ArrowDown,
+        ),
+        Reorder::Back,
+    ),
+    (
+        egui::KeyboardShortcut::new(
+            egui::Modifiers::ALT.plus(egui::Modifiers::COMMAND),
+            egui::Key::ArrowUp,
+        ),
+        Reorder::Forward,
+    ),
+    (
+        egui::KeyboardShortcut::new(
+            egui::Modifiers::ALT.plus(egui::Modifiers::COMMAND),
+            egui::Key::ArrowDown,
+        ),
+        Reorder::Backward,
+    ),
+];
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Request {
     Choose(Tool),
     Escape,
+    SelectAll,
+    Delete,
+    Reorder(Reorder),
 }
 
 pub fn shortcut(ctx: &egui::Context) -> Option<Request> {
@@ -37,6 +87,19 @@ pub fn shortcut(ctx: &egui::Context) -> Option<Request> {
     ctx.input_mut(|i| {
         if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
             return Some(Request::Escape);
+        }
+        if i.consume_shortcut(&SELECT_ALL) {
+            return Some(Request::SelectAll);
+        }
+        for (shortcut, action) in REORDERS {
+            if i.consume_shortcut(&shortcut) {
+                return Some(Request::Reorder(action));
+            }
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
+            || i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+        {
+            return Some(Request::Delete);
         }
         Tool::ALL
             .into_iter()
@@ -128,6 +191,10 @@ fn icon(painter: &egui::Painter, center: egui::Pos2, tool: Tool, color: egui::Co
         }
         Tool::Circle => {
             painter.circle_stroke(center, 7.0, stroke);
+        }
+        Tool::PointOn => {
+            painter.circle_stroke(center, 6.0, stroke);
+            painter.circle_filled(at(4.2, -4.2), 2.6, color);
         }
     }
 }

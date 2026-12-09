@@ -233,11 +233,11 @@ fn creation_alerts_follow_the_language() {
         "Impossible de créer l'objet."
     );
     assert_eq!(
-        Language::English.creation_failure(&CommandError::IdsExhausted),
+        Language::English.command_failure(&CommandError::IdsExhausted),
         "This scene has no number left for a new object."
     );
     assert_eq!(
-        Language::French.creation_failure(&CommandError::TooDeep(ObjectId(3))),
+        Language::French.command_failure(&CommandError::TooDeep(ObjectId(3))),
         "Une erreur inattendue s'est produite."
     );
 }
@@ -248,4 +248,95 @@ fn step_texts_follow_the_language() {
     assert_eq!(Language::French.step_of(2, 5), "Étape 2 sur 5");
     assert_eq!(Language::English.after(0.5), "after 0.5 s");
     assert_eq!(Language::French.after(0.5), "après 0,5 s");
+}
+
+#[test]
+fn animated_properties_are_named_in_each_language() {
+    assert_eq!(
+        Language::French.property(Property::Parameter),
+        Some("paramètre")
+    );
+    assert_eq!(
+        Language::English.property(Property::Parameter),
+        Some("parameter")
+    );
+    assert_eq!(Language::French.property(Property::Radius), Some("rayon"));
+    assert_eq!(Language::French.property(Property::Value), None);
+}
+
+#[test]
+fn the_point_on_an_object_tool_is_named_in_each_language() {
+    assert_eq!(Language::French.tool(Tool::PointOn), "Point sur un objet");
+    assert_eq!(Language::English.tool(Tool::PointOn), "Point on object");
+    assert_eq!(
+        Language::French.tool_help(Tool::PointOn),
+        "Clic sur un segment ou un cercle : y placer un point"
+    );
+}
+
+#[test]
+fn the_selection_tool_explains_its_gestures() {
+    assert_eq!(
+        Language::French.tool_help(Tool::Select),
+        "Clic : sélectionner (recliquer : l'objet en dessous) · Maj + clic : ajouter ou retirer · ⌫ : supprimer"
+    );
+    assert_eq!(
+        Language::English.cannot_delete(),
+        "The selection could not be deleted."
+    );
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
+#[test]
+fn objects_are_described_by_their_kind() {
+    use zl_scene::{Construction, Expr, ObjectId, Value};
+    let free = Construction::Point {
+        position: Expr::Constant(Value::Vector(DVec3::ZERO)),
+    };
+    let dependent = Construction::Point {
+        position: Expr::Reference {
+            object: ObjectId(0),
+            property: Property::Position,
+        },
+    };
+    assert_eq!(Language::French.kind(&free), "point libre");
+    assert_eq!(Language::French.kind(&dependent), "point");
+    assert_eq!(Language::English.kind(&free), "free point");
+    let on = Construction::PointOn {
+        object: ObjectId(0),
+        parameter: Expr::Constant(Value::Real(0.5)),
+    };
+    assert_eq!(Language::French.kind(&on), "point sur un objet");
+}
+
+#[test]
+fn lists_of_names_read_naturally_and_stop_after_five() {
+    let french = Language::French;
+    assert_eq!(french.list(&names(&[])), "");
+    assert_eq!(french.list(&names(&["c1"])), "c1");
+    assert_eq!(french.list(&names(&["c1", "c2"])), "c1 et c2");
+    assert_eq!(french.list(&names(&["c1", "c2", "c3"])), "c1, c2 et c3");
+    assert_eq!(
+        french.list(&names(&["a", "b", "c", "d", "e", "f"])),
+        "a, b, c, d, e et 1 autre"
+    );
+    assert_eq!(
+        Language::English.list(&names(&["a", "b", "c", "d", "e", "f", "g"])),
+        "a, b, c, d, e and 2 others"
+    );
+}
+
+#[test]
+fn a_cascading_deletion_names_what_it_takes() {
+    assert_eq!(
+        Language::French.also_deletes(&names(&["A"]), &names(&["c1", "c2"])),
+        "Supprimer A supprime aussi c1 et c2."
+    );
+    assert_eq!(
+        Language::English.also_deletes(&names(&["A", "B"]), &names(&["[AB]"])),
+        "Deleting A and B also deletes [AB]."
+    );
 }

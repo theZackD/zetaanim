@@ -6,14 +6,19 @@ use egui_dock::{DockArea, DockState, NodeIndex};
 use std::io;
 use std::path::PathBuf;
 use zl_scene::Scene;
+mod alert;
 mod creation;
 mod document;
+mod drag;
 mod file_menu;
 mod language;
 #[cfg(target_os = "macos")]
 mod macos;
+mod overlay;
 mod panels;
 mod playback;
+mod rounding;
+mod selection;
 mod theme;
 mod tools;
 mod top_bar;
@@ -56,6 +61,13 @@ impl eframe::App for EditorApp {
         match tools::shortcut(&ctx) {
             Some(tools::Request::Choose(tool)) => self.panels.choose(tool),
             Some(tools::Request::Escape) => self.panels.escape(),
+            Some(tools::Request::SelectAll) => self.panels.document.select_all(),
+            Some(tools::Request::Delete) => {
+                selection::delete(&mut self.panels.document, self.panels.language)
+            }
+            Some(tools::Request::Reorder(action)) => {
+                selection::reorder(&mut self.panels.document, action, self.panels.language)
+            }
             None => {}
         }
         let document = &mut self.panels.document;
@@ -190,7 +202,11 @@ impl Panels {
     }
 
     fn escape(&mut self) {
-        if !self.document.cancel_construction() {
+        if !self.document.cancel_construction()
+            && !drag::cancel(&mut self.document)
+            && self.document.take_marquee().is_none()
+            && !self.document.clear_selection()
+        {
             self.choose(tools::Tool::Select);
         }
     }
@@ -236,14 +252,27 @@ impl egui_dock::TabViewer for Panels {
                     self.viewport_style.margin,
                 );
                 if let Some(view) = view {
-                    creation::interact(
-                        ui,
-                        self.tool,
-                        document,
-                        &view,
-                        &self.viewport_style,
-                        self.language,
-                    );
+                    selection::show(ui, document, &view, &self.viewport_style);
+                    match self.tool {
+                        tools::Tool::Select => selection::interact(
+                            ui,
+                            document,
+                            &view,
+                            &self.viewport_style,
+                            self.language,
+                        ),
+                        tools::Tool::Point
+                        | tools::Tool::Segment
+                        | tools::Tool::Circle
+                        | tools::Tool::PointOn => creation::interact(
+                            ui,
+                            self.tool,
+                            document,
+                            &view,
+                            &self.viewport_style,
+                            self.language,
+                        ),
+                    }
                 }
             }
             Panel::Inspector => panels::inspector::show(ui, &mut self.document, self.language),

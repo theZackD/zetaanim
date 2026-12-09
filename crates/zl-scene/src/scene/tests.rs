@@ -1958,3 +1958,116 @@ fn objects_can_read_the_camera() {
         DVec3::new(2.0, -1.0, 0.0)
     );
 }
+
+fn segment_object(start: (f64, f64), end: (f64, f64)) -> Object {
+    let at = |(x, y): (f64, f64)| Expr::Constant(Value::Vector(DVec3::new(x, y, 0.0)));
+    Object {
+        name: "[AB]".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::Segment {
+            start: at(start),
+            end: at(end),
+        },
+        style: ObjectStyle::default(),
+    }
+}
+
+fn point_on_object(object: ObjectId, parameter: f64) -> Object {
+    Object {
+        name: "P".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::PointOn {
+            object,
+            parameter: Expr::Constant(Value::Real(parameter)),
+        },
+        style: ObjectStyle::default(),
+    }
+}
+
+fn parameter_animation(object: ObjectId, easing: Easing) -> Step {
+    Step {
+        animations: vec![Animation {
+            object,
+            property: Property::Parameter,
+            to: Value::Real(1.0),
+            duration: 1.0,
+            delay: 0.0,
+            easing,
+        }],
+        pause: 0.0,
+    }
+}
+
+#[test]
+fn a_point_on_a_segment_slides_when_its_parameter_is_animated() {
+    let mut scene = Scene::new();
+    let segment = scene.add(segment_object((0.0, 0.0), (4.0, 0.0)));
+    let p = scene.add(point_on_object(segment, 0.0));
+    scene.add_step(parameter_animation(p, Easing::Linear));
+    assert_eq!(point_value(&scene.evaluate(0.0), p.0), DVec3::ZERO);
+    assert_eq!(
+        point_value(&scene.evaluate(0.5), p.0),
+        DVec3::new(2.0, 0.0, 0.0)
+    );
+    assert_eq!(
+        point_value(&scene.evaluate(1.0), p.0),
+        DVec3::new(4.0, 0.0, 0.0)
+    );
+}
+
+#[test]
+fn an_overshooting_easing_keeps_the_point_on_its_segment() {
+    let mut scene = Scene::new();
+    let segment = scene.add(segment_object((0.0, 0.0), (4.0, 0.0)));
+    let p = scene.add(point_on_object(segment, 0.0));
+    scene.add_step(parameter_animation(p, Easing::OutElastic));
+    for step in 0..=100 {
+        let time = f64::from(step) / 100.0;
+        let x = point_value(&scene.evaluate(time), p.0).x;
+        assert!((0.0..=4.0).contains(&x), "time {time}: x = {x}");
+    }
+}
+
+#[test]
+fn a_point_on_an_object_is_drawn_with_the_points() {
+    let mut scene = Scene::new();
+    let a = scene.add(point("A", 0.0, 0.0));
+    let segment = scene.add(segment_object((0.0, 0.0), (1.0, 0.0)));
+    let p = scene.add(point_on_object(segment, 0.5));
+    assert_eq!(scene.order, vec![segment, a, p]);
+}
+
+#[test]
+fn the_free_points_of_objects_are_found_through_their_dependencies() {
+    let mut scene = Scene::new();
+    let a = scene.add(point("A", 0.0, 0.0));
+    let b = scene.add(point("B", 2.0, 0.0));
+    let c = scene.add(point("C", 5.0, 5.0));
+    let position = |id: ObjectId| Expr::Reference {
+        object: id,
+        property: Property::Position,
+    };
+    let segment = scene.add(Object {
+        name: "[AB]".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::Segment {
+            start: position(a),
+            end: position(b),
+        },
+        style: ObjectStyle::default(),
+    });
+    let on = scene.add(Object {
+        name: "P".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::PointOn {
+            object: segment,
+            parameter: Expr::Constant(Value::Real(0.5)),
+        },
+        style: ObjectStyle::default(),
+    });
+    assert_eq!(scene.free_points_of(&[segment]), BTreeSet::from([a, b]));
+    assert_eq!(scene.free_points_of(&[on]), BTreeSet::from([a, b]));
+    assert_eq!(scene.free_points_of(&[a]), BTreeSet::from([a]));
+    assert_eq!(scene.free_points_of(&[on, c]), BTreeSet::from([a, b, c]));
+    assert_eq!(scene.free_points_of(&[ObjectId(99)]), BTreeSet::new());
+}

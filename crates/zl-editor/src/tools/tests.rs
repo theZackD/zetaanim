@@ -96,3 +96,51 @@ fn escape_is_left_to_an_open_menu() {
     );
     assert_eq!(chosen, None);
 }
+
+#[test]
+fn command_a_selects_all_and_delete_keys_delete() {
+    let ctx = egui::Context::default();
+    assert_eq!(
+        chosen(&ctx, pressed(egui::Key::A, egui::Modifiers::COMMAND)),
+        Some(Request::SelectAll)
+    );
+    assert_eq!(
+        chosen(&ctx, pressed(egui::Key::Backspace, egui::Modifiers::NONE)),
+        Some(Request::Delete)
+    );
+    assert_eq!(
+        chosen(&ctx, pressed(egui::Key::Delete, egui::Modifiers::NONE)),
+        Some(Request::Delete)
+    );
+    assert_eq!(
+        chosen(
+            &ctx,
+            pressed(egui::Key::Backspace, egui::Modifiers::COMMAND)
+        ),
+        None
+    );
+}
+
+#[test]
+fn option_command_arrows_change_the_drawing_order() {
+    let ctx = egui::Context::default();
+    let option_command = egui::Modifiers::ALT.plus(egui::Modifiers::COMMAND);
+    let with_shift = option_command.plus(egui::Modifiers::SHIFT);
+    let cases = [
+        (egui::Key::ArrowUp, option_command, Reorder::Forward),
+        (egui::Key::ArrowDown, option_command, Reorder::Backward),
+        (egui::Key::ArrowUp, with_shift, Reorder::Front),
+        (egui::Key::ArrowDown, with_shift, Reorder::Back),
+    ];
+    for (key, modifiers, action) in cases {
+        assert_eq!(
+            chosen(&ctx, pressed(key, modifiers)),
+            Some(Request::Reorder(action)),
+            "{key:?} {modifiers:?}"
+        );
+    }
+    assert_eq!(
+        chosen(&ctx, pressed(egui::Key::ArrowUp, egui::Modifiers::NONE)),
+        None
+    );
+}

@@ -199,3 +199,43 @@ fn deleting_an_unknown_object_is_refused() {
         Err(CommandError::UnknownObject(ObjectId(7)))
     );
 }
+
+#[test]
+fn deleting_an_object_deletes_the_points_on_it() {
+    let at = |x: f64| Expr::Constant(Value::Vector(glam::DVec3::new(x, 0.0, 0.0)));
+    let mut scene = Scene::new();
+    let segment = scene.add(Object {
+        name: "[AB]".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::Segment {
+            start: at(0.0),
+            end: at(1.0),
+        },
+        style: ObjectStyle::default(),
+    });
+    let p = scene.add(Object {
+        name: "P".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::PointOn {
+            object: segment,
+            parameter: Expr::Constant(Value::Real(0.5)),
+        },
+        style: ObjectStyle::default(),
+    });
+    let deletion = scene.deletion(&[segment]).unwrap();
+    scene.apply(deletion).unwrap();
+    assert_eq!(scene.get(segment), None);
+    assert_eq!(scene.get(p), None);
+}
+
+#[test]
+fn an_object_comes_with_all_that_depends_on_it() {
+    let mut scene = Scene::new();
+    let a = scene.add(number("a", 1.0));
+    let b = scene.add(copy_of("b", a));
+    let c = scene.add(copy_of("c", b));
+    let other = scene.add(number("other", 2.0));
+    let removed = scene.with_dependents(&[a]).unwrap();
+    assert_eq!(removed, std::collections::BTreeSet::from([a, b, c]));
+    assert!(!removed.contains(&other));
+}

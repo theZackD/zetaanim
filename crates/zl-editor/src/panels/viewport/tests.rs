@@ -36,3 +36,29 @@ fn a_canvas_pixel_goes_back_to_its_screen_position() {
 fn a_screen_point_covers_one_over_fit_canvas_pixels() {
     assert_eq!(placement().point_size(), 2.0);
 }
+
+#[test]
+fn the_evaluation_is_kept_for_its_instant_and_revision() {
+    let history = History::new(zl_scene::Scene::new());
+    let mut viewport = Viewport::new();
+    assert!(viewport.evaluation(0.0, 0).is_none());
+    let first: *const EvaluatedScene = refresh(&mut viewport.evaluated, &history, 0.0);
+    let again: *const EvaluatedScene = refresh(&mut viewport.evaluated, &history, 0.0);
+    assert!(std::ptr::eq(first, again));
+    assert!(viewport.evaluation(0.0, 0).is_some());
+    assert!(viewport.evaluation(1.0, 0).is_none());
+    assert!(viewport.evaluation(0.0, 1).is_none());
+    refresh(&mut viewport.evaluated, &history, 1.0);
+    assert!(viewport.evaluation(1.0, 0).is_some());
+    assert!(viewport.evaluation(0.0, 0).is_none());
+}
+
+#[test]
+fn a_screen_position_beside_the_canvas_still_has_a_canvas_pixel() {
+    let placement = placement();
+    assert_eq!(placement.pixel(egui::pos2(80.0, 50.0)), None);
+    assert_eq!(
+        placement.canvas_pixel(egui::pos2(80.0, 50.0)),
+        DVec2::new(-40.0, 0.0)
+    );
+}

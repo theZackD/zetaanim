@@ -1,7 +1,7 @@
 use crate::file_menu::FileProblem;
 use crate::panels::Panel;
 use crate::tools::Tool;
-use zl_scene::{CanvasFormat, CommandError, Easing, Property, Value};
+use zl_scene::{CanvasFormat, CommandError, Construction, Easing, Expr, Property, Value};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Language {
@@ -273,12 +273,14 @@ impl Language {
                 Tool::Point => "Point",
                 Tool::Segment => "Segment",
                 Tool::Circle => "Circle",
+                Tool::PointOn => "Point on object",
             },
             Language::French => match tool {
                 Tool::Select => "Sélection",
                 Tool::Point => "Point",
                 Tool::Segment => "Segment",
                 Tool::Circle => "Cercle",
+                Tool::PointOn => "Point sur un objet",
             },
         }
     }
@@ -286,17 +288,123 @@ impl Language {
     pub fn tool_help(self, tool: Tool) -> &'static str {
         match self {
             Language::English => match tool {
-                Tool::Select => "Click: select an object",
+                Tool::Select => {
+                    "Click: select (click again: the object below) · Shift + click: add or remove · ⌫: delete"
+                }
                 Tool::Point => "Click: place a point",
                 Tool::Segment => "Click: first point, then second point · Esc: cancel",
                 Tool::Circle => "Click: center, then a point on the circle · Esc: cancel",
+                Tool::PointOn => "Click a segment or a circle: place a point on it",
             },
             Language::French => match tool {
-                Tool::Select => "Clic : sélectionner un objet",
+                Tool::Select => {
+                    "Clic : sélectionner (recliquer : l'objet en dessous) · Maj + clic : ajouter ou retirer · ⌫ : supprimer"
+                }
                 Tool::Point => "Clic : placer un point",
                 Tool::Segment => "Clic : premier point, puis second point · Échap : annuler",
                 Tool::Circle => "Clic : centre, puis un point du cercle · Échap : annuler",
+                Tool::PointOn => "Clic sur un segment ou un cercle : y placer un point",
             },
+        }
+    }
+
+    pub fn kind(self, construction: &Construction) -> &'static str {
+        match self {
+            Language::English => match construction {
+                Construction::Point {
+                    position: Expr::Constant(_),
+                } => "free point",
+                Construction::Point { .. } => "point",
+                Construction::PointOn { .. } => "point on object",
+                Construction::Number { .. } => "parameter",
+                Construction::Segment { .. } => "segment",
+                Construction::Circle { .. } => "circle",
+                Construction::Graph { .. } => "graph",
+                Construction::Curve { .. } => "parametric curve",
+                Construction::Camera { .. } => "camera",
+            },
+            Language::French => match construction {
+                Construction::Point {
+                    position: Expr::Constant(_),
+                } => "point libre",
+                Construction::Point { .. } => "point",
+                Construction::PointOn { .. } => "point sur un objet",
+                Construction::Number { .. } => "paramètre",
+                Construction::Segment { .. } => "segment",
+                Construction::Circle { .. } => "cercle",
+                Construction::Graph { .. } => "graphe",
+                Construction::Curve { .. } => "courbe paramétrée",
+                Construction::Camera { .. } => "caméra",
+            },
+        }
+    }
+
+    pub fn list(self, names: &[String]) -> String {
+        const SHOWN: usize = 5;
+        let and = match self {
+            Language::English => "and",
+            Language::French => "et",
+        };
+        if names.len() > SHOWN {
+            let others = self.others(names.len() - SHOWN);
+            return format!("{} {and} {others}", names[..SHOWN].join(", "));
+        }
+        match names.split_last() {
+            None => String::new(),
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} {and} {last}", rest.join(", ")),
+        }
+    }
+
+    fn others(self, count: usize) -> String {
+        match (self, count) {
+            (Language::English, 1) => "1 other".to_string(),
+            (Language::English, count) => format!("{count} others"),
+            (Language::French, 1) => "1 autre".to_string(),
+            (Language::French, count) => format!("{count} autres"),
+        }
+    }
+
+    pub fn delete(self) -> &'static str {
+        match self {
+            Language::English => "Delete",
+            Language::French => "Supprimer",
+        }
+    }
+
+    pub fn also_delete_dependents(self) -> &'static str {
+        match self {
+            Language::English => "Also delete the dependent objects?",
+            Language::French => "Supprimer aussi les objets dépendants ?",
+        }
+    }
+
+    pub fn also_deletes(self, selected: &[String], dependents: &[String]) -> String {
+        let (selected, dependents) = (self.list(selected), self.list(dependents));
+        match self {
+            Language::English => format!("Deleting {selected} also deletes {dependents}."),
+            Language::French => format!("Supprimer {selected} supprime aussi {dependents}."),
+        }
+    }
+
+    pub fn cannot_reorder(self) -> &'static str {
+        match self {
+            Language::English => "The drawing order could not be changed.",
+            Language::French => "Impossible de changer l'ordre de dessin.",
+        }
+    }
+
+    pub fn cannot_move(self) -> &'static str {
+        match self {
+            Language::English => "The object could not be moved.",
+            Language::French => "Impossible de déplacer l'objet.",
+        }
+    }
+
+    pub fn cannot_delete(self) -> &'static str {
+        match self {
+            Language::English => "The selection could not be deleted.",
+            Language::French => "Impossible de supprimer la sélection.",
         }
     }
 
@@ -307,7 +415,7 @@ impl Language {
         }
     }
 
-    pub fn creation_failure(self, error: &CommandError) -> &'static str {
+    pub fn command_failure(self, error: &CommandError) -> &'static str {
         match self {
             Language::English => match error {
                 CommandError::IdsExhausted => "This scene has no number left for a new object.",
@@ -375,6 +483,7 @@ impl Language {
                 Property::Center => Some("center"),
                 Property::Radius => Some("radius"),
                 Property::Extent => Some("extent"),
+                Property::Parameter => Some("parameter"),
             },
             Language::French => match property {
                 Property::Value => None,
@@ -384,6 +493,7 @@ impl Language {
                 Property::Center => Some("centre"),
                 Property::Radius => Some("rayon"),
                 Property::Extent => Some("étendue"),
+                Property::Parameter => Some("paramètre"),
             },
         }
     }

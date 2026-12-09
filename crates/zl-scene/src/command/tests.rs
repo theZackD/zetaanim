@@ -81,3 +81,37 @@ fn insertions_removals_and_groups_never_merge() {
         assert!(!command.same_target(command), "{command:?}");
     }
 }
+
+fn replacing(ids: &[u64]) -> Command {
+    let mut commands = Vec::new();
+    for id in ids {
+        commands.push(Command::ReplaceObject {
+            id: ObjectId(*id),
+            object: object(),
+        });
+    }
+    Command::Group(commands)
+}
+
+#[test]
+fn groups_replacing_the_same_objects_share_a_target() {
+    assert!(replacing(&[1, 2]).same_target(&replacing(&[2, 1])));
+    assert!(!replacing(&[1, 2]).same_target(&replacing(&[1])));
+    let single = Command::ReplaceObject {
+        id: ObjectId(1),
+        object: object(),
+    };
+    assert!(!replacing(&[1]).same_target(&single));
+}
+
+#[test]
+fn a_group_that_does_more_than_replace_never_merges() {
+    let mixed = Command::Group(vec![
+        Command::ReplaceObject {
+            id: ObjectId(1),
+            object: object(),
+        },
+        Command::RemoveObject { id: ObjectId(2) },
+    ]);
+    assert!(!mixed.same_target(&mixed));
+}

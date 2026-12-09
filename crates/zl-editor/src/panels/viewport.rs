@@ -1,10 +1,17 @@
 use eframe::egui;
 use egui::{Color32, Rect, TextureHandle, TextureOptions};
-use zl_scene::{DVec2, History};
+use zl_scene::{DVec2, EvaluatedScene, History};
 
 pub struct Viewport {
     texture: Option<TextureHandle>,
     rendered: Option<Rendered>,
+    evaluated: Option<Evaluated>,
+}
+
+struct Evaluated {
+    time: f64,
+    revision: u64,
+    scene: EvaluatedScene,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -28,15 +35,15 @@ pub struct Placement {
 
 impl Placement {
     pub fn pixel(&self, position: egui::Pos2) -> Option<DVec2> {
-        if !self.frame.contains(position) {
-            return None;
-        }
+        self.frame
+            .contains(position)
+            .then(|| self.canvas_pixel(position))
+    }
+
+    pub fn canvas_pixel(&self, position: egui::Pos2) -> DVec2 {
         let offset = position - self.frame.min;
         let fit = f64::from(self.fit);
-        Some(DVec2::new(
-            f64::from(offset.x) / fit,
-            f64::from(offset.y) / fit,
-        ))
+        DVec2::new(f64::from(offset.x) / fit, f64::from(offset.y) / fit)
     }
 
     pub fn screen(&self, pixel: DVec2) -> egui::Pos2 {
@@ -53,8 +60,35 @@ impl Viewport {
         Viewport {
             texture: None,
             rendered: None,
+            evaluated: None,
         }
     }
+
+    pub fn evaluation(&self, time: f64, revision: u64) -> Option<&EvaluatedScene> {
+        let evaluated = self.evaluated.as_ref()?;
+        (evaluated.time == time && evaluated.revision == revision).then_some(&evaluated.scene)
+    }
+}
+
+fn refresh<'a>(
+    evaluated: &'a mut Option<Evaluated>,
+    history: &History,
+    time: f64,
+) -> &'a EvaluatedScene {
+    let revision = history.revision();
+    if evaluated
+        .as_ref()
+        .is_some_and(|cached| cached.time != time || cached.revision != revision)
+    {
+        *evaluated = None;
+    }
+    &evaluated
+        .get_or_insert_with(|| Evaluated {
+            time,
+            revision,
+            scene: history.scene().evaluate(time),
+        })
+        .scene
 }
 
 pub fn show(
@@ -68,7 +102,7 @@ pub fn show(
     let canvas = scene.canvas();
     let canvas_width = canvas.format.width() as f32;
     let canvas_height = canvas.format.height() as f32;
-    let (panel, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click());
+    let (panel, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
     let area = panel.rect.shrink(margin);
     let fit = (area.width() / canvas_width).min(area.height() / canvas_height);
     if fit <= 0.0 {
@@ -89,9 +123,9 @@ pub fn show(
         height,
         revision: history.revision(),
     };
+    let evaluated = refresh(&mut viewport.evaluated, history, time);
     if viewport.rendered != Some(wanted) {
-        let evaluated = scene.evaluate(time);
-        let primitives = scene.primitives(&evaluated);
+        let primitives = scene.primitives(evaluated);
         let image = zl_render::render(
             &primitives,
             canvas.background,

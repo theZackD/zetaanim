@@ -122,14 +122,24 @@ fn dash(line: LineStyle, width: f64) -> Option<Dash> {
 }
 
 fn stroke(style: &ObjectStyle, color: Color) -> Option<Stroke> {
-    if !(style.width > 0.0 && style.width <= COORDINATE_LIMIT) {
-        return None;
-    }
+    let width = drawn_width(style)?;
     Some(Stroke {
         color,
-        width: style.width,
-        dash: dash(style.line, style.width),
+        width,
+        dash: dash(style.line, width),
     })
+}
+
+pub(crate) fn drawn_radius(radius: f64) -> Option<f64> {
+    (radius > 0.0 && radius <= COORDINATE_LIMIT).then_some(radius)
+}
+
+pub(crate) fn drawn_width(style: &ObjectStyle) -> Option<f64> {
+    (style.width > 0.0 && style.width <= COORDINATE_LIMIT).then_some(style.width)
+}
+
+pub(crate) fn circle_is_drawn(style: &ObjectStyle, radius: f64) -> bool {
+    drawn_radius(radius).is_some() && (style.fill.is_some() || drawn_width(style).is_some())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -148,7 +158,7 @@ pub(crate) fn genre(object: &Object) -> Genre {
         | Construction::Circle { .. }
         | Construction::Graph { .. }
         | Construction::Curve { .. } => Genre::Line,
-        Construction::Point { .. } => Genre::Point,
+        Construction::Point { .. } | Construction::PointOn { .. } => Genre::Point,
     }
 }
 
@@ -166,10 +176,8 @@ pub(crate) fn object_primitive(
         ObjectValue::Number(_) | ObjectValue::Camera { .. } => None,
         ObjectValue::Point(p) => {
             let center = camera.to_canvas(*p, canvas)?;
-            if !(style.point_radius > 0.0 && style.point_radius <= COORDINATE_LIMIT) {
-                return None;
-            }
-            let path = Circle::new((center.x, center.y), style.point_radius).to_path(TOLERANCE);
+            let radius = drawn_radius(style.point_radius)?;
+            let path = Circle::new((center.x, center.y), radius).to_path(TOLERANCE);
             Some(Primitive::Path {
                 path,
                 style: Style {
@@ -199,13 +207,10 @@ pub(crate) fn object_primitive(
         ObjectValue::Circle { center, radius } => {
             let c = camera.to_canvas(*center, canvas)?;
             let r = radius * scale;
-            if !(r > 0.0 && r <= COORDINATE_LIMIT) {
+            if !circle_is_drawn(style, r) {
                 return None;
             }
             let stroke = stroke(style, color);
-            if style.fill.is_none() && stroke.is_none() {
-                return None;
-            }
             Some(Primitive::Path {
                 path: Circle::new((c.x, c.y), r).to_path(TOLERANCE),
                 style: Style {
@@ -272,6 +277,7 @@ fn sample_point(construction: &Construction, ctx: &mut EvalContext, t: f64) -> O
         Construction::Circle { .. }
         | Construction::Number { .. }
         | Construction::Point { .. }
+        | Construction::PointOn { .. }
         | Construction::Segment { .. }
         | Construction::Camera { .. } => None,
     }
@@ -321,12 +327,15 @@ fn grid_parameter(from: f64, to: f64, i: u32) -> f64 {
 }
 
 fn distance_to_segment(p: DVec2, a: DVec2, b: DVec2) -> f64 {
+    p.distance(a + (b - a) * segment_parameter(p, a, b))
+}
+
+pub(crate) fn segment_parameter(p: DVec2, a: DVec2, b: DVec2) -> f64 {
     let ab = b - a;
     if ab.length_squared() == 0.0 {
-        return p.distance(a);
+        return 0.0;
     }
-    let k = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
-    p.distance(a + ab * k)
+    ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
 }
 
 fn is_jump(a: DVec2, q1: DVec2, m: DVec2, q3: DVec2, b: DVec2) -> bool {
@@ -348,7 +357,7 @@ fn visible_area(canvas: &Canvas, margin: f64) -> Rect {
     )
 }
 
-fn clip_segment(p: DVec2, q: DVec2, area: Rect) -> Option<(f64, f64)> {
+pub(crate) fn clip_segment(p: DVec2, q: DVec2, area: Rect) -> Option<(f64, f64)> {
     let d = q - p;
     let mut enter: f64 = 0.0;
     let mut exit: f64 = 1.0;

@@ -402,3 +402,51 @@ fn a_group_is_checked_once_at_the_end() {
     ]);
     assert_eq!(history.execute(group), Ok(()));
 }
+
+#[test]
+fn a_point_on_itself_is_refused_as_a_cycle() {
+    let mut history = History::new(Scene::new());
+    let id = history.reserve_id().unwrap();
+    let object = Object {
+        name: "P".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::PointOn {
+            object: id,
+            parameter: Expr::Constant(Value::Real(0.5)),
+        },
+        style: ObjectStyle::default(),
+    };
+    let insert = Command::InsertObject {
+        id,
+        object: Box::new(object),
+        index: 0,
+    };
+    assert_eq!(history.execute(insert), Err(CommandError::Cycle(id)));
+    assert_eq!(history.scene().get(id), None);
+}
+
+#[test]
+fn a_dragged_group_is_undone_at_once() {
+    let mut scene = Scene::new();
+    let a = scene.add(number("a", 1.0));
+    let b = scene.add(number("b", 2.0));
+    let mut history = History::new(scene.clone());
+    let moved = |value: f64| {
+        Command::Group(vec![
+            Command::ReplaceObject {
+                id: a,
+                object: Box::new(number("a", value)),
+            },
+            Command::ReplaceObject {
+                id: b,
+                object: Box::new(number("b", value + 1.0)),
+            },
+        ])
+    };
+    history.execute_merging(moved(5.0)).unwrap();
+    history.execute_merging(moved(7.0)).unwrap();
+    history.close_merge();
+    assert!(history.undo());
+    assert_eq!(*history.scene(), scene);
+    assert!(!history.can_undo());
+}

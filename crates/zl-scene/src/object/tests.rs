@@ -2,7 +2,7 @@ use super::*;
 use crate::{BinaryOp, BuiltInFn, Callee, ObjectId, UnaryOp};
 use glam::DVec3;
 use num_complex::Complex;
-use std::f64::consts::FRAC_PI_2;
+use std::f64::consts::{FRAC_PI_2, PI};
 
 const EPS: f64 = 1e-12;
 
@@ -75,7 +75,7 @@ fn circle(center: Expr, radius: Expr) -> Construction {
     Construction::Circle { center, radius }
 }
 
-fn all_properties() -> [Property; 7] {
+fn all_properties() -> [Property; 8] {
     let all = [
         Property::Value,
         Property::Position,
@@ -84,6 +84,7 @@ fn all_properties() -> [Property; 7] {
         Property::Center,
         Property::Radius,
         Property::Extent,
+        Property::Parameter,
     ];
     for property in all {
         match property {
@@ -93,7 +94,8 @@ fn all_properties() -> [Property; 7] {
             | Property::End
             | Property::Center
             | Property::Radius
-            | Property::Extent => {}
+            | Property::Extent
+            | Property::Parameter => {}
         }
     }
     all
@@ -1055,4 +1057,174 @@ fn camera_center_and_extent_can_be_animated() {
             "{property:?}"
         );
     }
+}
+
+fn point_on(object: u64, parameter: Expr) -> Construction {
+    Construction::PointOn {
+        object: ObjectId(object),
+        parameter,
+    }
+}
+
+fn on_segment(start: DVec3, end: DVec3) -> EvalContext {
+    ctx_with(&[(1, ObjectValue::Segment { start, end })])
+}
+
+fn on_circle(center: DVec3, radius: f64) -> EvalContext {
+    ctx_with(&[(1, ObjectValue::Circle { center, radius })])
+}
+
+#[test]
+fn a_point_on_a_segment_goes_from_start_to_end() {
+    let ctx = on_segment(DVec3::new(0.0, 3.0, 0.0), DVec3::new(5.0, 3.0, 0.0));
+    let at = |t: f64| point_on(1, constant(real(t))).evaluate(&ctx);
+    assert_eq!(at(0.5), Some(ObjectValue::Point(DVec3::new(2.5, 3.0, 0.0))));
+    for step in 0..=1000 {
+        let t = f64::from(step) / 1000.0;
+        let position = property_of(at(t), Property::Position);
+        let Value::Vector(p) = position else {
+            panic!("t = {t}: {position:?}");
+        };
+        assert_eq!(p.y, 3.0, "t = {t}");
+    }
+}
+
+#[test]
+fn a_point_on_a_segment_lands_exactly_on_its_ends() {
+    let start = DVec3::new(0.1, -0.7, 0.0);
+    let end = DVec3::new(0.3, 0.2, 0.0);
+    let ctx = on_segment(start, end);
+    let at = |t: f64| point_on(1, constant(real(t))).evaluate(&ctx);
+    assert_eq!(at(0.0), Some(ObjectValue::Point(start)));
+    assert_eq!(at(1.0), Some(ObjectValue::Point(end)));
+}
+
+#[test]
+fn a_parameter_beyond_the_segment_keeps_the_point_at_its_ends() {
+    let start = DVec3::new(-1.0, 0.0, 0.0);
+    let end = DVec3::new(2.0, 1.0, 0.0);
+    let ctx = on_segment(start, end);
+    let at = |t: f64| point_on(1, constant(real(t))).evaluate(&ctx);
+    assert_eq!(at(1.37), Some(ObjectValue::Point(end)));
+    assert_eq!(at(1e300), Some(ObjectValue::Point(end)));
+    assert_eq!(at(-0.37), Some(ObjectValue::Point(start)));
+}
+
+#[test]
+fn a_point_on_a_circle_turns_with_its_angle() {
+    let ctx = on_circle(DVec3::new(1.0, 2.0, 0.0), 2.0);
+    let at = |angle: f64| {
+        property_of(
+            point_on(1, constant(real(angle))).evaluate(&ctx),
+            Property::Position,
+        )
+    };
+    assert_eq!(at(0.0), vector(3.0, 2.0, 0.0));
+    assert_vector_close(at(FRAC_PI_2), 1.0, 4.0, 0.0);
+    assert_vector_close(at(PI), -1.0, 2.0, 0.0);
+    assert_vector_close(at(-FRAC_PI_2), 1.0, 0.0, 0.0);
+    assert_vector_close(at(4.0 * PI), 3.0, 2.0, 0.0);
+}
+
+#[test]
+fn a_point_on_a_circle_of_radius_zero_is_its_center() {
+    let center = DVec3::new(1.0, -2.0, 0.0);
+    let ctx = on_circle(center, 0.0);
+    assert_eq!(
+        point_on(1, constant(real(2.0))).evaluate(&ctx),
+        Some(ObjectValue::Point(center))
+    );
+}
+
+#[test]
+fn a_point_on_a_missing_or_unfit_object_is_undefined() {
+    let half = || constant(real(0.5));
+    assert_eq!(point_on(1, half()).evaluate(&EvalContext::default()), None);
+    let unfit = [
+        ObjectValue::Number(real(1.0)),
+        ObjectValue::Point(DVec3::ZERO),
+        ObjectValue::Curve { from: 0.0, to: 1.0 },
+        ObjectValue::Camera {
+            center: DVec3::ZERO,
+            extent: 8.0,
+        },
+    ];
+    for target in unfit {
+        let ctx = ctx_with(&[(1, target.clone())]);
+        assert_eq!(point_on(1, half()).evaluate(&ctx), None, "{target:?}");
+    }
+}
+
+#[test]
+fn a_parameter_that_is_not_a_finite_real_leaves_the_point_undefined() {
+    let ctx = on_segment(DVec3::ZERO, DVec3::X);
+    let parameters = [
+        constant(vector(0.5, 0.0, 0.0)),
+        constant(complex(0.5, 1.0)),
+        constant(real(f64::NAN)),
+        constant(real(f64::INFINITY)),
+        reference(9, Property::Value),
+    ];
+    for parameter in parameters {
+        assert_eq!(
+            point_on(1, parameter.clone()).evaluate(&ctx),
+            None,
+            "{parameter:?}"
+        );
+    }
+    assert_eq!(
+        point_on(1, constant(complex(0.5, 0.0))).evaluate(&ctx),
+        Some(ObjectValue::Point(DVec3::new(0.5, 0.0, 0.0)))
+    );
+}
+
+#[test]
+fn a_point_on_an_object_whose_position_overflows_is_undefined() {
+    let ctx = on_circle(DVec3::new(1e308, 0.0, 0.0), 1e308);
+    assert_eq!(point_on(1, constant(real(0.0))).evaluate(&ctx), None);
+}
+
+#[test]
+fn a_point_on_an_object_depends_on_it_and_on_its_parameter() {
+    let construction = point_on(1, reference(4, Property::Value));
+    assert_eq!(
+        construction.dependencies(),
+        [ObjectId(1), ObjectId(4)].into_iter().collect()
+    );
+    let parameter = neg(neg(constant(real(0.5))));
+    assert_eq!(point_on(1, parameter.clone()).depth(), parameter.depth());
+}
+
+#[test]
+fn only_the_parameter_of_a_point_on_an_object_can_be_animated() {
+    let mut construction = point_on(1, constant(real(0.5)));
+    for property in all_properties() {
+        assert_eq!(
+            construction.property_mut(property).is_some(),
+            property == Property::Parameter,
+            "{property:?}"
+        );
+    }
+}
+
+#[test]
+fn only_a_point_with_a_constant_vector_position_is_free() {
+    assert_eq!(
+        point(constant(vector(1.0, 2.0, 0.0))).free_position(),
+        Some(DVec3::new(1.0, 2.0, 0.0))
+    );
+    assert_eq!(
+        point(reference(0, Property::Position)).free_position(),
+        None
+    );
+    assert_eq!(point(constant(real(1.0))).free_position(), None);
+    assert_eq!(number(constant(real(1.0))).free_position(), None);
+    assert_eq!(
+        segment(
+            constant(vector(0.0, 0.0, 0.0)),
+            constant(vector(1.0, 0.0, 0.0))
+        )
+        .free_position(),
+        None
+    );
 }

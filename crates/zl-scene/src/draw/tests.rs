@@ -899,3 +899,58 @@ fn clip_pieces_keeps_inside_pieces_whole_and_apart() {
         vec![first, second]
     );
 }
+
+#[test]
+fn a_radius_is_drawn_only_between_zero_and_the_coordinate_limit() {
+    assert_eq!(drawn_radius(8.0), Some(8.0));
+    assert_eq!(drawn_radius(COORDINATE_LIMIT), Some(COORDINATE_LIMIT));
+    for radius in [0.0, -1.0, f64::NAN, f64::INFINITY, COORDINATE_LIMIT * 2.0] {
+        assert_eq!(drawn_radius(radius), None, "{radius}");
+    }
+}
+
+#[test]
+fn a_stroke_is_drawn_only_between_zero_and_the_coordinate_limit() {
+    let with_width = |width: f64| ObjectStyle {
+        width,
+        ..ObjectStyle::default()
+    };
+    assert_eq!(drawn_width(&with_width(4.0)), Some(4.0));
+    for width in [0.0, -1.0, f64::NAN, f64::INFINITY, COORDINATE_LIMIT * 2.0] {
+        assert_eq!(drawn_width(&with_width(width)), None, "{width}");
+    }
+}
+
+#[test]
+fn a_circle_is_drawn_when_it_has_a_size_and_a_stroke_or_a_fill() {
+    let red = Color {
+        r: 255,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+    let outlined = ObjectStyle::default();
+    let filled_only = ObjectStyle {
+        width: 0.0,
+        fill: Some(red),
+        ..ObjectStyle::default()
+    };
+    let nothing = ObjectStyle {
+        width: 0.0,
+        ..ObjectStyle::default()
+    };
+    assert!(circle_is_drawn(&outlined, 135.0));
+    assert!(circle_is_drawn(&filled_only, 135.0));
+    assert!(!circle_is_drawn(&nothing, 135.0));
+    assert!(!circle_is_drawn(&outlined, 0.0));
+}
+
+#[test]
+fn a_segment_parameter_is_the_nearest_point_from_start_to_end() {
+    let a = DVec2::new(0.0, 0.0);
+    let b = DVec2::new(10.0, 0.0);
+    assert_eq!(segment_parameter(DVec2::new(2.5, 7.0), a, b), 0.25);
+    assert_eq!(segment_parameter(DVec2::new(-3.0, 1.0), a, b), 0.0);
+    assert_eq!(segment_parameter(DVec2::new(14.0, -1.0), a, b), 1.0);
+    assert_eq!(segment_parameter(DVec2::new(5.0, 5.0), a, a), 0.0);
+}

@@ -5,12 +5,14 @@ mod deletion;
 mod file;
 mod names;
 mod pick;
+mod reorder;
 use crate::{
     Animation, Camera, Canvas, CommandError, Construction, EvalContext, Expr, Object, ObjectId,
     ObjectValue, Step, Timeline,
     draw::{Genre, genre, object_primitive},
 };
 pub use creation::Creation;
+pub use reorder::Reorder;
 use std::collections::{BTreeMap, BTreeSet};
 use zl_primitives::Primitive;
 
@@ -58,6 +60,25 @@ impl Scene {
         let id = ObjectId(self.next_id);
         self.next_id += 1;
         Ok(id)
+    }
+
+    pub fn free_points_of(&self, roots: &[ObjectId]) -> BTreeSet<ObjectId> {
+        let mut free = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut waiting = roots.to_vec();
+        while let Some(id) = waiting.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let Some(object) = self.objects.get(&id) else {
+                continue;
+            };
+            if object.construction.free_position().is_some() {
+                free.insert(id);
+            }
+            waiting.extend(object.construction.dependencies());
+        }
+        free
     }
 
     pub fn get(&self, obj_id: ObjectId) -> Option<&Object> {

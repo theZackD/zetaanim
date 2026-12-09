@@ -39,42 +39,6 @@ fn free_at(x: f64, y: f64) -> Construction {
 }
 
 #[test]
-fn positions_are_rounded_to_the_largest_power_of_ten_below_a_screen_point() {
-    assert_eq!(round_to(1.23456, 0.0074), 1.235);
-    assert_eq!(round_to(1.7000001, 0.05), 1.7);
-    assert_eq!(round_to(-3.26159, 0.5), -3.3);
-    assert_eq!(round_to(1234.0, 25.0), 1230.0);
-    assert_eq!(round_to(1234.0, 250.0), 1200.0);
-}
-
-#[test]
-fn rounded_positions_have_no_stray_digits() {
-    for decimals in 0..=4 {
-        let resolution = 10f64.powi(-decimals) * 1.5;
-        for step in 0..2000 {
-            let value = f64::from(step) * 0.0123457 - 12.0;
-            let rounded = round_to(value, resolution);
-            let written = format!("{rounded:.0$}", decimals as usize);
-            assert_eq!(rounded, written.parse::<f64>().unwrap(), "{value}");
-        }
-    }
-}
-
-#[test]
-fn rounding_near_zero_never_gives_minus_zero() {
-    let rounded = round_to(-0.0004, 0.01);
-    assert_eq!(rounded, 0.0);
-    assert!(rounded.is_sign_positive());
-}
-
-#[test]
-fn an_unusable_resolution_keeps_the_exact_value() {
-    for resolution in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        assert_eq!(round_to(1.23456, resolution), 1.23456, "{resolution}");
-    }
-}
-
-#[test]
 fn a_click_places_a_free_point_named_after_the_alphabet() {
     let mut document = Document::new(Scene::new(), None);
     create(Tool::Point, &mut document, at(960.0, 540.0)).unwrap();
@@ -272,4 +236,46 @@ fn a_second_click_on_a_new_start_is_ignored() {
     create(Tool::Segment, &mut document, on(Endpoint::New(DVec3::ZERO))).unwrap();
     assert_eq!(document.construction(), Some(Endpoint::New(DVec3::ZERO)));
     assert_eq!(name(&document, 0), None);
+}
+
+#[test]
+fn a_click_on_a_line_places_a_point_on_it() {
+    let mut document = Document::new(Scene::new(), None);
+    create(Tool::Segment, &mut document, at(960.0, 540.0)).unwrap();
+    create(Tool::Segment, &mut document, at(1095.0, 540.0)).unwrap();
+    let click = LineClick {
+        object: ObjectId(2),
+        parameter: 0.25,
+    };
+    place_on_line(&mut document, click).unwrap();
+    let scene = document.history.scene();
+    let point = scene.get(ObjectId(3)).unwrap();
+    assert_eq!(point.name, "C");
+    assert_eq!(
+        point.construction,
+        Construction::PointOn {
+            object: ObjectId(2),
+            parameter: Expr::Constant(Value::Real(0.25)),
+        }
+    );
+    assert_eq!(
+        scene.evaluate(0.0).values.get(&ObjectId(3)),
+        Some(&ObjectValue::Point(DVec3::new(0.25, 0.0, 0.0)))
+    );
+    document.undo();
+    assert_eq!(name(&document, 3), None);
+    assert_eq!(name(&document, 2), Some("[AB]".to_string()));
+}
+
+#[test]
+fn the_parameter_is_rounded_to_less_than_half_a_screen_point() {
+    let segment = overlay::Line::Segment {
+        start: DVec2::new(0.0, 0.0),
+        end: DVec2::new(270.0, 0.0),
+    };
+    let point_size = 2.5;
+    let parameter = round_to(0.123456, point_size / segment.scale());
+    assert_eq!(parameter, 0.123);
+    let moved = segment.at(parameter).distance(segment.at(0.123456));
+    assert!(moved < 0.5 * point_size, "{moved}");
 }

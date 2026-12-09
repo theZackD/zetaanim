@@ -36,7 +36,7 @@ impl Scene {
         Ok(Command::Group(commands))
     }
 
-    fn with_dependents(&self, roots: &[ObjectId]) -> Result<BTreeSet<ObjectId>, CommandError> {
+    pub fn with_dependents(&self, roots: &[ObjectId]) -> Result<BTreeSet<ObjectId>, CommandError> {
         let mut dependents: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
         for (id, object) in &self.objects {
             for dependency in object.construction.dependencies() {

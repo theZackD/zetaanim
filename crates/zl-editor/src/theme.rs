@@ -29,6 +29,7 @@ pub struct Theme {
     view_margin: f32,
     highlight_width: f32,
     highlight_gap: f32,
+    marquee_width: f32,
     logo: &'static [u8],
     logo_height: f32,
     text_font: &'static [u8],
@@ -48,6 +49,7 @@ pub struct Theme {
     raised_hover: Color32,
     saved: Color32,
     preview: Color32,
+    selection: Color32,
 }
 
 #[derive(Clone, Copy)]
@@ -93,6 +95,8 @@ pub struct ViewportStyle {
     pub margin: f32,
     pub highlight: egui::Stroke,
     pub highlight_gap: f32,
+    pub selected: Color32,
+    pub marquee: egui::Stroke,
 }
 
 impl Theme {
@@ -115,6 +119,7 @@ impl Theme {
             view_margin: 6.0,
             highlight_width: 2.0,
             highlight_gap: 3.0,
+            marquee_width: 1.0,
             logo: include_bytes!("../assets/classic.png"),
             logo_height: 20.0,
             text_font: include_bytes!("../assets/fonts/SourceSans3-Regular.ttf"),
@@ -138,6 +143,7 @@ impl Theme {
             saved: Color32::from_rgb(76, 175, 122),
             raised_hover: Color32::from_rgb(58, 58, 58),
             preview: Color32::from_rgb(24, 24, 24),
+            selection: Color32::from_rgba_unmultiplied(31, 114, 208, 90),
         }
     }
 
@@ -186,6 +192,8 @@ impl Theme {
             margin: self.view_margin,
             highlight: egui::Stroke::new(self.highlight_width, self.accent),
             highlight_gap: self.highlight_gap,
+            selected: self.selection,
+            marquee: egui::Stroke::new(self.marquee_width, self.accent),
         }
     }
 

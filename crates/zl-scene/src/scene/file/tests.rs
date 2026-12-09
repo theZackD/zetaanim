@@ -1036,3 +1036,39 @@ fn load_invalid_file_names_the_path() {
         "the path is missing: {message}"
     );
 }
+
+#[test]
+fn a_point_on_an_object_survives_the_file() {
+    let mut scene = Scene::new();
+    let circle = scene.add(Object {
+        name: "c1".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::Circle {
+            center: Expr::Constant(Value::Vector(DVec3::ZERO)),
+            radius: Expr::Constant(Value::Real(2.0)),
+        },
+        style: ObjectStyle::default(),
+    });
+    let p = scene.add(Object {
+        name: "P".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::PointOn {
+            object: circle,
+            parameter: Expr::Constant(Value::Real(0.75)),
+        },
+        style: ObjectStyle::default(),
+    });
+    scene.add_step(Step {
+        animations: vec![Animation {
+            object: p,
+            property: Property::Parameter,
+            to: Value::Real(TAU),
+            duration: 2.0,
+            delay: 0.0,
+            easing: Easing::Linear,
+        }],
+        pause: 0.0,
+    });
+    let text = scene.to_zl().unwrap();
+    assert_eq!(Scene::from_zl(&text).unwrap(), scene);
+}

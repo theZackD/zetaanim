@@ -19,6 +19,10 @@ pub enum Construction {
     Point {
         position: Expr,
     },
+    PointOn {
+        object: ObjectId,
+        parameter: Expr,
+    },
     Number {
         value: Expr,
     },
@@ -68,10 +72,43 @@ pub struct Object {
 }
 
 impl Construction {
+    pub fn free_position(&self) -> Option<DVec3> {
+        match self {
+            Construction::Point {
+                position: Expr::Constant(Value::Vector(position)),
+            } => Some(*position),
+            Construction::Point { .. }
+            | Construction::PointOn { .. }
+            | Construction::Number { .. }
+            | Construction::Segment { .. }
+            | Construction::Circle { .. }
+            | Construction::Graph { .. }
+            | Construction::Curve { .. }
+            | Construction::Camera { .. } => None,
+        }
+    }
+
     pub fn evaluate(&self, ctx: &EvalContext) -> Option<ObjectValue> {
         match self {
             Construction::Point { position } => {
                 Some(ObjectValue::Point(position.evaluate(ctx)?.as_vector()?))
+            }
+
+            Construction::PointOn { object, parameter } => {
+                let t = parameter.evaluate(ctx)?.as_real()?;
+                let position = match ctx.objects.get(object)? {
+                    ObjectValue::Segment { start, end } => Value::Vector(*start)
+                        .interpolate(&Value::Vector(*end), t.clamp(0.0, 1.0))?,
+                    ObjectValue::Circle { center, radius } => {
+                        Value::Vector(*center + *radius * DVec3::new(t.cos(), t.sin(), 0.0))
+                            .finite()?
+                    }
+                    ObjectValue::Number(_)
+                    | ObjectValue::Point(_)
+                    | ObjectValue::Curve { .. }
+                    | ObjectValue::Camera { .. } => return None,
+                };
+                Some(ObjectValue::Point(position.as_vector()?))
             }
 
             Construction::Number { value } => {
@@ -152,6 +189,11 @@ impl Construction {
     pub fn dependencies(&self) -> BTreeSet<ObjectId> {
         match self {
             Construction::Point { position } => position.dependencies(),
+            Construction::PointOn { object, parameter } => {
+                let mut dependencies = parameter.dependencies();
+                dependencies.insert(*object);
+                dependencies
+            }
             Construction::Number { value } => value.dependencies(),
             Construction::Circle { center, radius } => {
                 let mut c = center.dependencies();
@@ -199,6 +241,17 @@ impl Construction {
                 | Property::End
                 | Property::Center
                 | Property::Radius
+                | Property::Extent
+                | Property::Parameter => None,
+            },
+            Construction::PointOn { parameter, .. } => match property {
+                Property::Parameter => Some(parameter),
+                Property::Value
+                | Property::Position
+                | Property::Start
+                | Property::End
+                | Property::Center
+                | Property::Radius
                 | Property::Extent => None,
             },
             Construction::Point { position } => match property {
@@ -208,7 +261,8 @@ impl Construction {
                 | Property::End
                 | Property::Center
                 | Property::Radius
-                | Property::Extent => None,
+                | Property::Extent
+                | Property::Parameter => None,
             },
             Construction::Segment { start, end } => match property {
                 Property::Start => Some(start),
@@ -217,7 +271,8 @@ impl Construction {
                 | Property::Position
                 | Property::Center
                 | Property::Radius
-                | Property::Extent => None,
+                | Property::Extent
+                | Property::Parameter => None,
             },
             Construction::Circle { center, radius } => match property {
                 Property::Center => Some(center),
@@ -226,7 +281,8 @@ impl Construction {
                 | Property::Position
                 | Property::Start
                 | Property::End
-                | Property::Extent => None,
+                | Property::Extent
+                | Property::Parameter => None,
             },
             Construction::Camera { center, extent } => match property {
                 Property::Center => Some(center),
@@ -235,7 +291,8 @@ impl Construction {
                 | Property::Position
                 | Property::Start
                 | Property::End
-                | Property::Radius => None,
+                | Property::Radius
+                | Property::Parameter => None,
             },
             Construction::Graph { .. } | Construction::Curve { .. } => None,
         }
@@ -245,6 +302,7 @@ impl Construction {
         match self {
             Construction::Number { value } => value.depth(),
             Construction::Point { position } => position.depth(),
+            Construction::PointOn { parameter, .. } => parameter.depth(),
             Construction::Circle { center, radius } => center.depth().max(radius.depth()),
             Construction::Curve {
                 position, from, to, ..
@@ -271,7 +329,8 @@ impl ObjectValue {
                 | Property::End
                 | Property::Center
                 | Property::Radius
-                | Property::Extent => None,
+                | Property::Extent
+                | Property::Parameter => None,
             },
             ObjectValue::Point(v) => match property {
                 Property::Position => Some(Value::Vector(*v)),
@@ -280,7 +339,8 @@ impl ObjectValue {
                 | Property::End
                 | Property::Center
                 | Property::Radius
-                | Property::Extent => None,
+                | Property::Extent
+                | Property::Parameter => None,
             },
             ObjectValue::Circle { center, radius } => match property {
                 Property::Center => Some(Value::Vector(*center)),
@@ -289,7 +349,8 @@ impl ObjectValue {
                 | Property::Position
                 | Property::Start
                 | Property::End
-                | Property::Extent => None,
+                | Property::Extent
+                | Property::Parameter => None,
             },
             ObjectValue::Segment { start, end } => match property {
                 Property::Start => Some(Value::Vector(*start)),
@@ -298,7 +359,8 @@ impl ObjectValue {
                 | Property::Position
                 | Property::Center
                 | Property::Radius
-                | Property::Extent => None,
+                | Property::Extent
+                | Property::Parameter => None,
             },
             ObjectValue::Camera { center, extent } => match property {
                 Property::Center => Some(Value::Vector(*center)),
@@ -307,7 +369,8 @@ impl ObjectValue {
                 | Property::Position
                 | Property::Start
                 | Property::End
-                | Property::Radius => None,
+                | Property::Radius
+                | Property::Parameter => None,
             },
             ObjectValue::Curve { .. } => None,
         }
