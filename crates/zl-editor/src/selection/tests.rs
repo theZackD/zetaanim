@@ -126,3 +126,27 @@ fn the_first_object_is_taken_otherwise() {
     assert_eq!(chosen(&BTreeSet::from([a]), &[], false), None);
     assert_eq!(chosen(&BTreeSet::from([a]), &[a], false), Some(a));
 }
+
+#[test]
+fn a_right_click_selects_only_an_unselected_object() {
+    let (mut document, a, b) = document_with_points();
+    document.select_only(a);
+    select_for_menu(&mut document, &[b]);
+    assert_eq!(selected(&document), BTreeSet::from([b]));
+}
+
+#[test]
+fn a_right_click_on_the_selection_keeps_it_whole() {
+    let (mut document, a, b) = document_with_points();
+    document.select_many(vec![a, b], false);
+    select_for_menu(&mut document, &[b, a]);
+    assert_eq!(selected(&document), BTreeSet::from([a, b]));
+}
+
+#[test]
+fn a_right_click_in_the_void_clears_the_selection() {
+    let (mut document, a, _) = document_with_points();
+    document.select_only(a);
+    select_for_menu(&mut document, &[]);
+    assert!(document.selection().is_empty());
+}

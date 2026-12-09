@@ -5,6 +5,7 @@ use crate::language::Language;
 use crate::overlay::{self, Outline, SNAP_DISTANCE};
 use crate::panels::viewport::{Placement, View};
 use crate::theme::ViewportStyle;
+use crate::tools;
 use eframe::egui;
 use std::collections::BTreeSet;
 use zl_scene::{DVec2, ObjectId, Reorder};
@@ -14,6 +15,19 @@ struct Click {
     target: Option<ObjectId>,
     shift: bool,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Action {
+    Reorder(Reorder),
+    Delete,
+}
+
+const MENU_ORDER: [Reorder; 4] = [
+    Reorder::Front,
+    Reorder::Forward,
+    Reorder::Backward,
+    Reorder::Back,
+];
 
 pub fn show(ui: &egui::Ui, document: &Document, view: &View, style: &ViewportStyle) {
     let Some(evaluated) = document
@@ -49,6 +63,61 @@ pub fn interact(
     if view.response.clicked() {
         apply(document, Click { target, shift });
     }
+    if view.response.secondary_clicked() {
+        let candidates = view
+            .response
+            .interact_pointer_pos()
+            .and_then(|position| view.placement.pixel(position))
+            .map(|pixel| under(document, pixel, view.placement))
+            .unwrap_or_default();
+        select_for_menu(document, &candidates);
+    }
+    match context_menu(document, view, language) {
+        Some(Action::Reorder(action)) => reorder(document, action, language),
+        Some(Action::Delete) => delete(document, language),
+        None => {}
+    }
+}
+
+fn select_for_menu(document: &mut Document, candidates: &[ObjectId]) {
+    match grabbed(document.selection(), candidates) {
+        Some(id) => {
+            if !document.selection().contains(&id) {
+                document.select_only(id);
+            }
+        }
+        None => {
+            document.clear_selection();
+        }
+    }
+}
+
+fn context_menu(document: &Document, view: &View, language: Language) -> Option<Action> {
+    if document.selection().is_empty() {
+        return None;
+    }
+    let ids: Vec<ObjectId> = document.selection().iter().copied().collect();
+    let scene = document.history.scene();
+    let mut chosen = None;
+    view.response.context_menu(|ui| {
+        for action in MENU_ORDER {
+            let shortcut = ui.ctx().format_shortcut(&tools::reorder_shortcut(action));
+            let button = egui::Button::new(language.reorder(action)).shortcut_text(shortcut);
+            if ui
+                .add_enabled(scene.reorder(&ids, action).is_some(), button)
+                .clicked()
+            {
+                chosen = Some(Action::Reorder(action));
+            }
+        }
+        ui.separator();
+        let shortcut = ui.ctx().format_shortcut(&tools::DELETE);
+        let button = egui::Button::new(language.delete()).shortcut_text(shortcut);
+        if ui.add(button).clicked() {
+            chosen = Some(Action::Delete);
+        }
+    });
+    chosen
 }
 
 fn moving(ui: &egui::Ui, document: &mut Document, view: &View, language: Language) -> bool {

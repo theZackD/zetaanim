@@ -36,40 +36,32 @@ impl Tool {
 pub const SELECT_ALL: egui::KeyboardShortcut =
     egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::A);
 
-const REORDERS: [(egui::KeyboardShortcut, Reorder); 4] = [
-    (
-        egui::KeyboardShortcut::new(
-            egui::Modifiers::ALT
-                .plus(egui::Modifiers::COMMAND)
-                .plus(egui::Modifiers::SHIFT),
-            egui::Key::ArrowUp,
-        ),
-        Reorder::Front,
-    ),
-    (
-        egui::KeyboardShortcut::new(
-            egui::Modifiers::ALT
-                .plus(egui::Modifiers::COMMAND)
-                .plus(egui::Modifiers::SHIFT),
-            egui::Key::ArrowDown,
-        ),
-        Reorder::Back,
-    ),
-    (
-        egui::KeyboardShortcut::new(
-            egui::Modifiers::ALT.plus(egui::Modifiers::COMMAND),
-            egui::Key::ArrowUp,
-        ),
-        Reorder::Forward,
-    ),
-    (
-        egui::KeyboardShortcut::new(
-            egui::Modifiers::ALT.plus(egui::Modifiers::COMMAND),
-            egui::Key::ArrowDown,
-        ),
-        Reorder::Backward,
-    ),
+pub const DELETE: egui::KeyboardShortcut =
+    egui::KeyboardShortcut::new(egui::Modifiers::NONE, egui::Key::Backspace);
+
+const REORDERS: [Reorder; 4] = [
+    Reorder::Front,
+    Reorder::Back,
+    Reorder::Forward,
+    Reorder::Backward,
 ];
+
+pub fn reorder_shortcut(action: Reorder) -> egui::KeyboardShortcut {
+    let option_command = egui::Modifiers::ALT.plus(egui::Modifiers::COMMAND);
+    let (modifiers, key) = match action {
+        Reorder::Front => (
+            option_command.plus(egui::Modifiers::SHIFT),
+            egui::Key::ArrowUp,
+        ),
+        Reorder::Back => (
+            option_command.plus(egui::Modifiers::SHIFT),
+            egui::Key::ArrowDown,
+        ),
+        Reorder::Forward => (option_command, egui::Key::ArrowUp),
+        Reorder::Backward => (option_command, egui::Key::ArrowDown),
+    };
+    egui::KeyboardShortcut::new(modifiers, key)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Request {
@@ -91,14 +83,12 @@ pub fn shortcut(ctx: &egui::Context) -> Option<Request> {
         if i.consume_shortcut(&SELECT_ALL) {
             return Some(Request::SelectAll);
         }
-        for (shortcut, action) in REORDERS {
-            if i.consume_shortcut(&shortcut) {
+        for action in REORDERS {
+            if i.consume_shortcut(&reorder_shortcut(action)) {
                 return Some(Request::Reorder(action));
             }
         }
-        if i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
-            || i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
-        {
+        if i.consume_shortcut(&DELETE) || i.consume_key(egui::Modifiers::NONE, egui::Key::Delete) {
             return Some(Request::Delete);
         }
         Tool::ALL

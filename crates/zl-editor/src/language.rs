@@ -1,7 +1,7 @@
 use crate::file_menu::FileProblem;
 use crate::panels::Panel;
 use crate::tools::Tool;
-use zl_scene::{CanvasFormat, CommandError, Construction, Easing, Expr, Property, Value};
+use zl_scene::{CanvasFormat, CommandError, Construction, Easing, Expr, Property, Reorder, Value};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Language {
@@ -362,6 +362,23 @@ impl Language {
             (Language::English, count) => format!("{count} others"),
             (Language::French, 1) => "1 autre".to_string(),
             (Language::French, count) => format!("{count} autres"),
+        }
+    }
+
+    pub fn reorder(self, action: Reorder) -> &'static str {
+        match self {
+            Language::English => match action {
+                Reorder::Front => "Bring to Front",
+                Reorder::Forward => "Bring Forward",
+                Reorder::Backward => "Send Backward",
+                Reorder::Back => "Send to Back",
+            },
+            Language::French => match action {
+                Reorder::Front => "Premier plan",
+                Reorder::Forward => "Avancer",
+                Reorder::Backward => "Reculer",
+                Reorder::Back => "Arrière-plan",
+            },
         }
     }
 

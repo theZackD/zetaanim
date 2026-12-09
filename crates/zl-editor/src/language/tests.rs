@@ -340,3 +340,11 @@ fn a_cascading_deletion_names_what_it_takes() {
         "Deleting A and B also deletes [AB]."
     );
 }
+
+#[test]
+fn reorder_actions_follow_the_language() {
+    assert_eq!(Language::French.reorder(Reorder::Front), "Premier plan");
+    assert_eq!(Language::French.reorder(Reorder::Backward), "Reculer");
+    assert_eq!(Language::English.reorder(Reorder::Back), "Send to Back");
+    assert_eq!(Language::English.reorder(Reorder::Forward), "Bring Forward");
+}
