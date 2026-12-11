@@ -22,7 +22,7 @@ enum Action {
     Delete,
 }
 
-const MENU_ORDER: [Reorder; 4] = [
+pub const ORDER_ACTIONS: [Reorder; 4] = [
     Reorder::Front,
     Reorder::Forward,
     Reorder::Backward,
@@ -100,7 +100,7 @@ fn context_menu(document: &Document, view: &View, language: Language) -> Option<
     let scene = document.history.scene();
     let mut chosen = None;
     view.response.context_menu(|ui| {
-        for action in MENU_ORDER {
+        for action in ORDER_ACTIONS {
             let shortcut = ui.ctx().format_shortcut(&tools::reorder_shortcut(action));
             let button = egui::Button::new(language.reorder(action)).shortcut_text(shortcut);
             if ui

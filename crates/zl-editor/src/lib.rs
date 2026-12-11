@@ -17,6 +17,7 @@ mod macos;
 mod overlay;
 mod panels;
 mod playback;
+mod restyle;
 mod rounding;
 mod selection;
 mod theme;
@@ -42,6 +43,7 @@ struct Panels {
     timeline_style: theme::TimelineStyle,
     toolbar_style: theme::ToolbarStyle,
     viewport_style: theme::ViewportStyle,
+    inspector_style: theme::InspectorStyle,
 }
 
 impl eframe::App for EditorApp {
@@ -133,6 +135,7 @@ impl eframe::App for EditorApp {
         self.panels.timeline_style = self.theme.timeline_style();
         self.panels.toolbar_style = self.theme.toolbar_style();
         self.panels.viewport_style = self.theme.viewport_style();
+        self.panels.inspector_style = self.theme.inspector_style();
         DockArea::new(&mut self.dock)
             .style(style)
             .show_leaf_collapse_buttons(false)
@@ -181,6 +184,7 @@ impl EditorApp {
             timeline_style: theme.timeline_style(),
             toolbar_style: theme.toolbar_style(),
             viewport_style: theme.viewport_style(),
+            inspector_style: theme.inspector_style(),
         };
         EditorApp {
             dock,
@@ -275,7 +279,12 @@ impl egui_dock::TabViewer for Panels {
                     }
                 }
             }
-            Panel::Inspector => panels::inspector::show(ui, &mut self.document, self.language),
+            Panel::Inspector => panels::inspector::show(
+                ui,
+                &mut self.document,
+                self.language,
+                &self.inspector_style,
+            ),
             Panel::Timeline => {
                 let document = &mut self.document;
                 let before = document.playback.time();

@@ -348,3 +348,16 @@ fn reorder_actions_follow_the_language() {
     assert_eq!(Language::English.reorder(Reorder::Back), "Send to Back");
     assert_eq!(Language::English.reorder(Reorder::Forward), "Bring Forward");
 }
+
+#[test]
+fn style_settings_follow_the_language() {
+    assert_eq!(
+        Language::French.objects_selected(3),
+        "3 objets sélectionnés"
+    );
+    assert_eq!(Language::English.objects_selected(2), "2 objects selected");
+    assert_eq!(Language::French.line_style(LineStyle::Dashed), "Tirets");
+    assert_eq!(Language::English.line_style(LineStyle::Dotted), "Dotted");
+    assert_eq!(Language::French.swatch(Swatch::Purple), "Violet");
+    assert_eq!(Language::French.mixed(), "mixte");
+}

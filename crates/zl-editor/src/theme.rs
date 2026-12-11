@@ -30,6 +30,10 @@ pub struct Theme {
     highlight_width: f32,
     highlight_gap: f32,
     marquee_width: f32,
+    swatch_size: f32,
+    swatch_gap: f32,
+    swatch_offset: f32,
+    swatch_border: Color32,
     logo: &'static [u8],
     logo_height: f32,
     text_font: &'static [u8],
@@ -90,6 +94,16 @@ pub struct ToolbarStyle {
 }
 
 #[derive(Clone, Copy)]
+pub struct InspectorStyle {
+    pub swatch: f32,
+    pub swatch_gap: f32,
+    pub swatch_border: egui::Stroke,
+    pub selected: egui::Stroke,
+    pub selected_gap: f32,
+    pub corner_radius: u8,
+}
+
+#[derive(Clone, Copy)]
 pub struct ViewportStyle {
     pub background: Color32,
     pub margin: f32,
@@ -120,6 +134,10 @@ impl Theme {
             highlight_width: 2.0,
             highlight_gap: 3.0,
             marquee_width: 1.0,
+            swatch_size: 24.0,
+            swatch_gap: 7.0,
+            swatch_offset: 2.0,
+            swatch_border: Color32::from_rgba_unmultiplied(255, 255, 255, 51),
             logo: include_bytes!("../assets/classic.png"),
             logo_height: 20.0,
             text_font: include_bytes!("../assets/fonts/SourceSans3-Regular.ttf"),
@@ -182,6 +200,17 @@ impl Theme {
             selected_icon: self.on_accent,
             hover: self.hover,
             help: self.muted,
+            corner_radius: self.corner_radius,
+        }
+    }
+
+    pub fn inspector_style(&self) -> InspectorStyle {
+        InspectorStyle {
+            swatch: self.swatch_size,
+            swatch_gap: self.swatch_gap,
+            swatch_border: egui::Stroke::new(self.border_width, self.swatch_border),
+            selected: egui::Stroke::new(self.active_border_width, self.accent),
+            selected_gap: self.swatch_offset,
             corner_radius: self.corner_radius,
         }
     }

@@ -1,7 +1,10 @@
 use crate::file_menu::FileProblem;
 use crate::panels::Panel;
+use crate::restyle::Swatch;
 use crate::tools::Tool;
-use zl_scene::{CanvasFormat, CommandError, Construction, Easing, Expr, Property, Reorder, Value};
+use zl_scene::{
+    CanvasFormat, CommandError, Construction, Easing, Expr, LineStyle, Property, Reorder, Value,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Language {
@@ -365,6 +368,136 @@ impl Language {
         }
     }
 
+    pub fn objects_selected(self, count: usize) -> String {
+        match self {
+            Language::English => format!("{count} objects selected"),
+            Language::French => format!("{count} objets sélectionnés"),
+        }
+    }
+
+    pub fn applies_to_all(self) -> &'static str {
+        match self {
+            Language::English => "The settings below apply to all of them at once.",
+            Language::French => "Les réglages ci-dessous s'appliquent à tous en même temps.",
+        }
+    }
+
+    pub fn style(self) -> &'static str {
+        match self {
+            Language::English | Language::French => "Style",
+        }
+    }
+
+    pub fn common_style(self) -> &'static str {
+        match self {
+            Language::English => "Common style",
+            Language::French => "Style commun",
+        }
+    }
+
+    pub fn color(self) -> &'static str {
+        match self {
+            Language::English => "Color",
+            Language::French => "Couleur",
+        }
+    }
+
+    pub fn swatch(self, swatch: Swatch) -> &'static str {
+        match self {
+            Language::English => match swatch {
+                Swatch::Blue => "Blue",
+                Swatch::Orange => "Orange",
+                Swatch::Green => "Green",
+                Swatch::Purple => "Purple",
+                Swatch::Red => "Red",
+                Swatch::Yellow => "Yellow",
+                Swatch::Black => "Black",
+                Swatch::Gray => "Gray",
+            },
+            Language::French => match swatch {
+                Swatch::Blue => "Bleu",
+                Swatch::Orange => "Orange",
+                Swatch::Green => "Vert",
+                Swatch::Purple => "Violet",
+                Swatch::Red => "Rouge",
+                Swatch::Yellow => "Jaune",
+                Swatch::Black => "Noir",
+                Swatch::Gray => "Gris",
+            },
+        }
+    }
+
+    pub fn automatic(self) -> &'static str {
+        match self {
+            Language::English => "Automatic",
+            Language::French => "Automatique",
+        }
+    }
+
+    pub fn automatic_help(self) -> &'static str {
+        match self {
+            Language::English => "Follows the foreground color of the canvas",
+            Language::French => "Suit la couleur d'avant-plan du canevas",
+        }
+    }
+
+    pub fn other_color(self) -> &'static str {
+        match self {
+            Language::English => "Other",
+            Language::French => "Autre",
+        }
+    }
+
+    pub fn mixed(self) -> &'static str {
+        match self {
+            Language::English => "mixed",
+            Language::French => "mixte",
+        }
+    }
+
+    pub fn line_width(self) -> &'static str {
+        match self {
+            Language::English => "Line width",
+            Language::French => "Épaisseur des traits",
+        }
+    }
+
+    pub fn point_size(self) -> &'static str {
+        match self {
+            Language::English => "Point size",
+            Language::French => "Taille des points",
+        }
+    }
+
+    pub fn stroke(self) -> &'static str {
+        match self {
+            Language::English => "Stroke",
+            Language::French => "Trait",
+        }
+    }
+
+    pub fn line_style(self, line: LineStyle) -> &'static str {
+        match self {
+            Language::English => match line {
+                LineStyle::Solid => "Solid",
+                LineStyle::Dashed => "Dashed",
+                LineStyle::Dotted => "Dotted",
+            },
+            Language::French => match line {
+                LineStyle::Solid => "Plein",
+                LineStyle::Dashed => "Tirets",
+                LineStyle::Dotted => "Points",
+            },
+        }
+    }
+
+    pub fn order(self) -> &'static str {
+        match self {
+            Language::English => "Order",
+            Language::French => "Ordre",
+        }
+    }
+
     pub fn reorder(self, action: Reorder) -> &'static str {
         match self {
             Language::English => match action {
@@ -401,6 +534,13 @@ impl Language {
         match self {
             Language::English => format!("Deleting {selected} also deletes {dependents}."),
             Language::French => format!("Supprimer {selected} supprime aussi {dependents}."),
+        }
+    }
+
+    pub fn cannot_restyle(self) -> &'static str {
+        match self {
+            Language::English => "The style could not be changed.",
+            Language::French => "Impossible de changer le style.",
         }
     }
 
