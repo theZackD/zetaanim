@@ -25,6 +25,7 @@ impl Expr {
     pub fn evaluate(&self, ctx: &EvalContext) -> Option<Value> {
         match self {
             Expr::Constant(value) => value.clone().finite(),
+            Expr::MathConstant(constant) => Some(constant.value()),
             Expr::Reference { object, property } => {
                 ctx.objects.get(object)?.property(*property)?.finite()
             }

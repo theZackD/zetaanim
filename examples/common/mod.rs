@@ -243,15 +243,17 @@ pub fn axis_line(scene: &mut Scene, name: &str, start: (f64, f64), end: (f64, f6
 }
 
 pub fn axes(scene: &mut Scene, width: f64) {
-    axis_line(scene, "x axis", (-100.0, 0.0), (100.0, 0.0), width);
-    axis_line(scene, "y axis", (0.0, -100.0), (0.0, 100.0), width);
-    for k in (-7..=7).filter(|&k| k != 0) {
+    axis_line(scene, "axis_x", (-100.0, 0.0), (100.0, 0.0), width);
+    axis_line(scene, "axis_y", (0.0, -100.0), (0.0, 100.0), width);
+    for (number, k) in (1..).zip((-7..=7).filter(|&k| k != 0)) {
         let k = f64::from(k);
-        axis_line(scene, "x tick", (k, -TICK), (k, TICK), width);
+        let name = format!("tick_x{number}");
+        axis_line(scene, &name, (k, -TICK), (k, TICK), width);
     }
-    for k in (-4..=4).filter(|&k| k != 0) {
+    for (number, k) in (1..).zip((-4..=4).filter(|&k| k != 0)) {
         let k = f64::from(k);
-        axis_line(scene, "y tick", (-TICK, k), (TICK, k), width);
+        let name = format!("tick_y{number}");
+        axis_line(scene, &name, (-TICK, k), (TICK, k), width);
     }
 }
 
@@ -276,9 +278,9 @@ pub fn circumcircle_and_incircle(
             ObjectStyle::default(),
         ))
     };
-    let side_a = length(scene, "a = BC", b, c);
-    let side_b = length(scene, "b = CA", c, a);
-    let side_c = length(scene, "c = AB", a, b);
+    let side_a = length(scene, "a", b, c);
+    let side_b = length(scene, "b", c, a);
+    let side_c = length(scene, "c", a, b);
     let perimeter = || add(add(value(side_a), value(side_b)), value(side_c));
 
     let u = || sub(position(b), position(a));

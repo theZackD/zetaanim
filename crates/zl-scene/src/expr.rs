@@ -1,7 +1,11 @@
+use num_complex::Complex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::f64::consts;
 
 use crate::{ObjectId, Value};
+
+pub const TIME_NAME: &str = "time";
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,6 +50,8 @@ pub enum BuiltInFn {
     Conj,
     ToComplex,
     ToPoint,
+    X,
+    Y,
     Dot,
     Cross,
     Norm,
@@ -61,6 +67,34 @@ pub enum BuiltInFn {
     Binomial,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum MathConstant {
+    Pi,
+    E,
+    I,
+}
+
+impl MathConstant {
+    pub const ALL: [MathConstant; 3] = [MathConstant::Pi, MathConstant::E, MathConstant::I];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            MathConstant::Pi => "pi",
+            MathConstant::E => "e",
+            MathConstant::I => "i",
+        }
+    }
+
+    pub fn value(self) -> Value {
+        match self {
+            MathConstant::Pi => Value::Real(consts::PI),
+            MathConstant::E => Value::Real(consts::E),
+            MathConstant::I => Value::Complex(Complex::new(0.0, 1.0)),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Property {
@@ -74,6 +108,31 @@ pub enum Property {
     Parameter,
 }
 
+impl Property {
+    pub const ALL: [Property; 8] = [
+        Property::Value,
+        Property::Position,
+        Property::Start,
+        Property::End,
+        Property::Center,
+        Property::Radius,
+        Property::Extent,
+        Property::Parameter,
+    ];
+
+    pub fn function_name(self) -> Option<&'static str> {
+        match self {
+            Property::Value | Property::Position => None,
+            Property::Start => Some("start"),
+            Property::End => Some("end"),
+            Property::Center => Some("center"),
+            Property::Radius => Some("radius"),
+            Property::Extent => Some("extent"),
+            Property::Parameter => Some("parameter"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Callee {
@@ -85,6 +144,7 @@ pub enum Callee {
 #[serde(deny_unknown_fields)]
 pub enum Expr {
     Constant(Value),
+    MathConstant(MathConstant),
     Reference {
         object: ObjectId,
         property: Property,
@@ -120,7 +180,7 @@ impl Expr {
 
     fn collect_dependencies(&self, dependencies: &mut BTreeSet<ObjectId>) {
         match self {
-            Expr::Constant(_) | Expr::Variable(_) | Expr::Time => {}
+            Expr::Constant(_) | Expr::MathConstant(_) | Expr::Variable(_) | Expr::Time => {}
 
             Expr::Reference { object, .. } => {
                 dependencies.insert(*object);
@@ -153,7 +213,11 @@ impl Expr {
 
     pub fn depth(&self) -> usize {
         match self {
-            Expr::Constant(_) | Expr::Variable(_) | Expr::Time | Expr::Reference { .. } => 1,
+            Expr::Constant(_)
+            | Expr::MathConstant(_)
+            | Expr::Variable(_)
+            | Expr::Time
+            | Expr::Reference { .. } => 1,
             Expr::Unary { arg, .. } => arg.depth() + 1,
             Expr::Binary { left, right, .. } => 1 + left.depth().max(right.depth()),
             Expr::Call { args, .. } => {

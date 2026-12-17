@@ -63,7 +63,7 @@ pub fn butterfly_scene() -> Scene {
 
     let progress = scene.add(number("progress", 0.0));
     scene.add(object(
-        "blue half",
+        "half_1",
         Construction::Curve {
             variable: "t".to_string(),
             position: butterfly_point(variable("t")),
@@ -73,7 +73,7 @@ pub fn butterfly_scene() -> Scene {
         colored(WING_BLUE, LineStyle::Solid),
     ));
     scene.add(object(
-        "violet half",
+        "half_2",
         Construction::Curve {
             variable: "t".to_string(),
             position: butterfly_point(variable("t")),

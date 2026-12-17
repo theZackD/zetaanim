@@ -33,8 +33,8 @@ fn guide(scene: &mut Scene, name: &str, start: (f64, f64), end: (f64, f64)) {
 fn graph_axes(scene: &mut Scene) {
     let graph_end = GRAPH_START + STRETCH * TURNS * TAU;
     let reach = RADIUS + 0.3;
-    guide(scene, "x axis", (GRAPH_START, 0.0), (graph_end + 0.4, 0.0));
-    guide(scene, "y axis", (GRAPH_START, -reach), (GRAPH_START, reach));
+    guide(scene, "axis_x", (GRAPH_START, 0.0), (graph_end + 0.4, 0.0));
+    guide(scene, "axis_y", (GRAPH_START, -reach), (GRAPH_START, reach));
     for k in 1..=(4.0 * TURNS) as u32 {
         let x = GRAPH_START + STRETCH * f64::from(k) * FRAC_PI_2;
         let tick = if k.is_multiple_of(2) {
@@ -42,9 +42,9 @@ fn graph_axes(scene: &mut Scene) {
         } else {
             SMALL_TICK
         };
-        guide(scene, "x tick", (x, -tick), (x, tick));
+        guide(scene, &format!("tick_x{k}"), (x, -tick), (x, tick));
     }
-    for y in [-RADIUS, -RADIUS / 2.0, RADIUS / 2.0, RADIUS] {
+    for (number, y) in (1..).zip([-RADIUS, -RADIUS / 2.0, RADIUS / 2.0, RADIUS]) {
         let tick = if y.abs() == RADIUS {
             LARGE_TICK
         } else {
@@ -52,7 +52,7 @@ fn graph_axes(scene: &mut Scene) {
         };
         guide(
             scene,
-            "y tick",
+            &format!("tick_y{number}"),
             (GRAPH_START - tick, y),
             (GRAPH_START + tick, y),
         );
@@ -69,13 +69,13 @@ fn main() -> io::Result<()> {
     let reach = RADIUS + 0.3;
     guide(
         &mut scene,
-        "horizontal diameter",
+        "diameter_h",
         (CENTER_X - reach, 0.0),
         (CENTER_X + reach, 0.0),
     );
     guide(
         &mut scene,
-        "vertical diameter",
+        "diameter_v",
         (CENTER_X, -reach),
         (CENTER_X, reach),
     );
@@ -129,8 +129,13 @@ fn main() -> io::Result<()> {
         mul(real(RADIUS), sin(value(alpha))),
         colored(GREEN, LineStyle::Solid),
     ));
-    scene.add(segment("CP", center, p, colored(ORANGE, LineStyle::Solid)));
-    scene.add(segment("PQ", p, q, colored(GRAY, LineStyle::Dashed)));
+    scene.add(segment(
+        "[CP]",
+        center,
+        p,
+        colored(ORANGE, LineStyle::Solid),
+    ));
+    scene.add(segment("[PQ]", p, q, colored(GRAY, LineStyle::Dashed)));
 
     scene.add_step(Step {
         animations: Vec::new(),

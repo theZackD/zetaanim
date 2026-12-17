@@ -91,3 +91,71 @@ fn an_object_deeper_than_the_file_allows_is_refused() {
     assert_eq!(*history.scene(), before);
     assert!(history.scene().to_zl().is_ok());
 }
+
+fn renamed(history: &History, id: ObjectId, name: &str) -> Command {
+    let object = history.scene().get(id).unwrap();
+    Command::ReplaceObject {
+        id,
+        object: Box::new(Object {
+            name: name.to_string(),
+            ..object.clone()
+        }),
+    }
+}
+
+#[test]
+fn a_command_cannot_give_an_invalid_or_taken_name() {
+    let mut scene = Scene::new();
+    let a = scene.add(with_value("a", nested(1)));
+    let b = scene.add(with_value("b", nested(1)));
+    let mut history = History::new(scene);
+    let id = history.reserve_id().unwrap();
+    let before = history.scene().clone();
+    for name in ["x axis", "sin", "[ABC]"] {
+        let command = renamed(&history, b, name);
+        assert_eq!(history.execute(command), Err(CommandError::InvalidName(b)));
+    }
+    let command = renamed(&history, b, "a");
+    assert_eq!(history.execute(command), Err(CommandError::NameTaken(a)));
+    let insert = Command::InsertObject {
+        id,
+        object: Box::new(with_value("b", nested(1))),
+        index: 0,
+    };
+    assert_eq!(history.execute(insert), Err(CommandError::NameTaken(b)));
+    assert_eq!(*history.scene(), before);
+    let command = renamed(&history, b, "alpha_1");
+    assert_eq!(history.execute(command), Ok(()));
+}
+
+#[test]
+fn names_already_wrong_in_a_file_do_not_block_other_commands() {
+    let mut scene = Scene::new();
+    let axis = scene.add(with_value("x axis", nested(1)));
+    let first = scene.add(with_value("A", nested(1)));
+    let second = scene.add(with_value("A", nested(1)));
+    let mut history = History::new(scene);
+    let command = renamed(&history, axis, "y axis");
+    assert_eq!(
+        history.execute(command),
+        Err(CommandError::InvalidName(axis))
+    );
+    let id = history.reserve_id().unwrap();
+    let insert = Command::InsertObject {
+        id,
+        object: Box::new(with_value("B", nested(1))),
+        index: 0,
+    };
+    assert_eq!(history.execute(insert), Ok(()));
+    let command = renamed(&history, second, "B");
+    assert_eq!(
+        history.execute(command),
+        Err(CommandError::NameTaken(second))
+    );
+    let command = renamed(&history, axis, "axis_x");
+    assert_eq!(history.execute(command), Ok(()));
+    let command = renamed(&history, second, "A'");
+    assert_eq!(history.execute(command), Ok(()));
+    assert!(history.scene().defects().shared_names.is_empty());
+    assert_eq!(history.scene().get(first).unwrap().name, "A");
+}

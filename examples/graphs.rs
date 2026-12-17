@@ -14,20 +14,20 @@ fn usual_functions(width: f64) -> Scene {
     axes(&mut scene, width);
     let functions = [
         (
-            "exp",
+            "C_exp",
             call(BuiltInFn::Exp, vec![x()]),
             ORANGE,
             LineStyle::Solid,
         ),
         (
-            "ln",
+            "C_ln",
             call(BuiltInFn::Ln, vec![x()]),
             GREEN,
             LineStyle::Dotted,
         ),
-        ("1/x", div(real(1.0), x()), BLUE, LineStyle::Solid),
+        ("C_inv", div(real(1.0), x()), BLUE, LineStyle::Solid),
         (
-            "sin",
+            "C_sin",
             call(BuiltInFn::Sin, vec![x()]),
             PURPLE,
             LineStyle::Dashed,
@@ -49,9 +49,9 @@ fn trigonometry(width: f64) -> Scene {
     let mut scene = Scene::new();
     axes(&mut scene, width);
     let functions = [
-        ("sin", BuiltInFn::Sin, BLUE, LineStyle::Solid),
-        ("cos", BuiltInFn::Cos, ORANGE, LineStyle::Dashed),
-        ("tan", BuiltInFn::Tan, GREEN, LineStyle::Solid),
+        ("C_sin", BuiltInFn::Sin, BLUE, LineStyle::Solid),
+        ("C_cos", BuiltInFn::Cos, ORANGE, LineStyle::Dashed),
+        ("C_tan", BuiltInFn::Tan, GREEN, LineStyle::Solid),
     ];
     for (name, f, color, line) in functions {
         scene.add(graph(
@@ -70,15 +70,15 @@ fn sine_family(width: f64) -> Scene {
     axes(&mut scene, width);
     let b = scene.add(number("b", 1.5));
     let members = [
-        ("a1", 1.0, BLUE, LineStyle::Solid),
-        ("a2", 2.0, ORANGE, LineStyle::Dashed),
-        ("a3", 3.0, GREEN, LineStyle::Dotted),
+        ("a_1", "C_1", 1.0, BLUE, LineStyle::Solid),
+        ("a_2", "C_2", 2.0, ORANGE, LineStyle::Dashed),
+        ("a_3", "C_3", 3.0, GREEN, LineStyle::Dotted),
     ];
-    for (name, amplitude, color, line) in members {
+    for (name, curve_name, amplitude, color, line) in members {
         let a = scene.add(number(name, amplitude));
         let wave = mul(value(a), call(BuiltInFn::Sin, vec![mul(value(b), x())]));
         scene.add(graph(
-            &format!("{name} sin(b x)"),
+            curve_name,
             wave,
             -8.0,
             8.0,

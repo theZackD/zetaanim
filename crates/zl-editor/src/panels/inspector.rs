@@ -1,6 +1,9 @@
 use crate::alert;
 use crate::document::Document;
+use crate::fields::{bound_variable, fields};
+use crate::formula::formula_job;
 use crate::language::Language;
+use crate::names::{name_job, plain_name};
 use crate::restyle::{self, Change, Shared, Summary, Swatch};
 use crate::selection;
 use crate::theme::{InspectorStyle, strong_family};
@@ -8,7 +11,7 @@ use crate::tools;
 use eframe::egui;
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
-use zl_scene::{CanvasFormat, Color, Command, LineStyle, ObjectId};
+use zl_scene::{CanvasFormat, Color, Command, LineStyle, Object, ObjectId, Scene};
 
 const LINE_STYLES: [LineStyle; 3] = [LineStyle::Solid, LineStyle::Dashed, LineStyle::Dotted];
 
@@ -71,6 +74,11 @@ fn selected(
 ) {
     let ids = document.selection().clone();
     title(ui, document, &ids, language);
+    if ids.len() == 1
+        && let Some(object) = ids.first().and_then(|id| document.history.scene().get(*id))
+    {
+        properties(ui, document.history.scene(), object, language);
+    }
     let summary = restyle::summary(document.history.scene(), &ids);
     let foreground = document.history.scene().canvas().foreground;
     let heading = if ids.len() > 1 {
@@ -84,7 +92,9 @@ fn selected(
     {
         alert::command_failure(language.cannot_restyle(), &error, language);
     }
-    order(ui, document, language);
+    if restyle::draws(document.history.scene(), &ids) {
+        order(ui, document, language);
+    }
 }
 
 fn title(ui: &mut egui::Ui, document: &Document, ids: &BTreeSet<ObjectId>, language: Language) {
@@ -94,15 +104,39 @@ fn title(ui: &mut egui::Ui, document: &Document, ids: &BTreeSet<ObjectId>, langu
     } else {
         None
     };
-    let text = match single {
-        Some(object) => format!("{} ({})", object.name, language.kind(&object.construction)),
-        None => language.objects_selected(ids.len()),
+    match single {
+        Some(object) => {
+            let size = egui::TextStyle::Body.resolve(ui.style()).size;
+            let font = egui::FontId::new(size, strong_family());
+            let format = egui::TextFormat::simple(font, egui::Color32::PLACEHOLDER);
+            let mut title = name_job(&object.name, &format);
+            let kind = format!(" ({})", language.kind(&object.construction));
+            title.append(&kind, 0.0, format);
+            ui.label(title)
+        }
+        None => {
+            let text = egui::RichText::new(language.objects_selected(ids.len()));
+            ui.label(text.family(strong_family()))
+        }
     };
-    ui.label(egui::RichText::new(text).family(strong_family()));
     if ids.len() > 1 {
         ui.weak(language.applies_to_all());
     }
     ui.add_space(12.0);
+}
+
+fn properties(ui: &mut egui::Ui, scene: &Scene, object: &Object, language: Language) {
+    ui.label(egui::RichText::new(language.properties()).family(strong_family()));
+    ui.add_space(8.0);
+    let variable = bound_variable(&object.construction).map(plain_name);
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let format = egui::TextFormat::simple(font, egui::Color32::PLACEHOLDER);
+    for (field, expr) in fields(&object.construction) {
+        ui.weak(language.field(field, variable.as_deref().unwrap_or_default()));
+        ui.label(formula_job(&scene.formula(expr), &format));
+        ui.add_space(6.0);
+    }
+    ui.add_space(6.0);
 }
 
 fn common_style(

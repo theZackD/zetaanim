@@ -169,7 +169,7 @@ fn object_value_answers_only_its_own_properties() {
                 (Property::Radius, real(2.5)),
             ],
         ),
-        (ObjectValue::Curve { from: 0.0, to: 1.0 }, vec![]),
+        (circle_curve(), vec![]),
         (
             ObjectValue::Camera {
                 center: DVec3::new(2.0, -1.0, 0.0),
@@ -198,111 +198,117 @@ fn object_value_answers_only_its_own_properties() {
 
 #[test]
 fn point_with_constant_position_exposes_its_position() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     assert_eq!(
-        point(constant(vector(1.0, -2.0, 3.0))).evaluate(&ctx),
+        point(constant(vector(1.0, -2.0, 3.0))).evaluate(&mut ctx),
         Some(ObjectValue::Point(DVec3::new(1.0, -2.0, 3.0)))
     );
 }
 
 #[test]
 fn point_on_unit_circle_from_a_number() {
-    let ctx = ctx_with(&[(0, ObjectValue::Number(real(FRAC_PI_2)))]);
+    let mut ctx = ctx_with(&[(0, ObjectValue::Number(real(FRAC_PI_2)))]);
     let theta = || reference(0, Property::Value);
     let position = vector_expr(
         call(BuiltInFn::Cos, vec![theta()]),
         call(BuiltInFn::Sin, vec![theta()]),
         constant(real(0.0)),
     );
-    let value = property_of(point(position).evaluate(&ctx), Property::Position);
+    let value = property_of(point(position).evaluate(&mut ctx), Property::Position);
     assert_vector_close(value, 0.0, 1.0, 0.0);
 }
 
 #[test]
 fn point_copies_another_point_position() {
-    let ctx = ctx_with(&[(0, ObjectValue::Point(DVec3::new(4.0, 5.0, 0.0)))]);
+    let mut ctx = ctx_with(&[(0, ObjectValue::Point(DVec3::new(4.0, 5.0, 0.0)))]);
     assert_eq!(
-        point(reference(0, Property::Position)).evaluate(&ctx),
+        point(reference(0, Property::Position)).evaluate(&mut ctx),
         Some(ObjectValue::Point(DVec3::new(4.0, 5.0, 0.0)))
     );
 }
 
 #[test]
 fn point_from_complex_through_explicit_conversion() {
-    let ctx = ctx_with(&[(0, ObjectValue::Number(complex(0.5, 14.13)))]);
+    let mut ctx = ctx_with(&[(0, ObjectValue::Number(complex(0.5, 14.13)))]);
     let position = call(BuiltInFn::ToPoint, vec![reference(0, Property::Value)]);
     assert_eq!(
-        point(position).evaluate(&ctx),
+        point(position).evaluate(&mut ctx),
         Some(ObjectValue::Point(DVec3::new(0.5, 14.13, 0.0)))
     );
 }
 
 #[test]
 fn point_with_number_position_is_undefined() {
-    let ctx = EvalContext::default();
-    assert_eq!(point(constant(real(2.0))).evaluate(&ctx), None);
+    let mut ctx = EvalContext::default();
+    assert_eq!(point(constant(real(2.0))).evaluate(&mut ctx), None);
 }
 
 #[test]
 fn point_rejects_complex_even_with_zero_imaginary_part() {
-    let ctx = EvalContext::default();
-    assert_eq!(point(constant(complex(1.0, 2.0))).evaluate(&ctx), None);
-    assert_eq!(point(constant(complex(3.0, 0.0))).evaluate(&ctx), None);
+    let mut ctx = EvalContext::default();
+    assert_eq!(point(constant(complex(1.0, 2.0))).evaluate(&mut ctx), None);
+    assert_eq!(point(constant(complex(3.0, 0.0))).evaluate(&mut ctx), None);
 }
 
 #[test]
 fn point_referencing_a_number_is_undefined() {
-    let ctx = ctx_with(&[
+    let mut ctx = ctx_with(&[
         (0, ObjectValue::Number(real(3.0))),
         (1, ObjectValue::Number(complex(1.0, 1.0))),
     ]);
-    assert_eq!(point(reference(0, Property::Value)).evaluate(&ctx), None);
-    assert_eq!(point(reference(1, Property::Value)).evaluate(&ctx), None);
+    assert_eq!(
+        point(reference(0, Property::Value)).evaluate(&mut ctx),
+        None
+    );
+    assert_eq!(
+        point(reference(1, Property::Value)).evaluate(&mut ctx),
+        None
+    );
 }
 
 #[test]
 fn point_with_undefined_position_is_undefined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let missing = reference(7, Property::Position);
     let division_by_zero = vector_expr(
         binary(BinaryOp::Div, constant(real(1.0)), constant(real(0.0))),
         constant(real(0.0)),
         constant(real(0.0)),
     );
-    assert_eq!(point(missing).evaluate(&ctx), None);
-    assert_eq!(point(division_by_zero).evaluate(&ctx), None);
+    assert_eq!(point(missing).evaluate(&mut ctx), None);
+    assert_eq!(point(division_by_zero).evaluate(&mut ctx), None);
 }
 
 #[test]
 fn number_with_real_value() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     assert_eq!(
-        number(constant(real(0.7))).evaluate(&ctx),
+        number(constant(real(0.7))).evaluate(&mut ctx),
         Some(ObjectValue::Number(real(0.7)))
     );
 }
 
 #[test]
 fn number_with_complex_value() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     assert_eq!(
-        number(constant(complex(0.5, 14.13))).evaluate(&ctx),
+        number(constant(complex(0.5, 14.13))).evaluate(&mut ctx),
         Some(ObjectValue::Number(complex(0.5, 14.13)))
     );
 }
 
 #[test]
 fn number_keeps_complex_with_zero_imaginary_part() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     assert_eq!(
-        number(constant(complex(2.0, 0.0))).evaluate(&ctx),
+        number(constant(complex(2.0, 0.0))).evaluate(&mut ctx),
         Some(ObjectValue::Number(complex(2.0, 0.0)))
     );
 }
 
 #[test]
 fn number_defined_by_another_number() {
-    let ctx = ctx_with(&[(0, ObjectValue::Number(real(2.0)))]);
+    let mut ctx = ctx_with(&[(0, ObjectValue::Number(real(2.0)))]);
     let value = binary(
         BinaryOp::Add,
         binary(
@@ -313,74 +319,95 @@ fn number_defined_by_another_number() {
         constant(real(1.0)),
     );
     assert_eq!(
-        number(value).evaluate(&ctx),
+        number(value).evaluate(&mut ctx),
         Some(ObjectValue::Number(real(5.0)))
     );
 }
 
 #[test]
 fn number_with_vector_value_is_undefined() {
-    let ctx = EvalContext::default();
-    assert_eq!(number(constant(vector(1.0, 2.0, 0.0))).evaluate(&ctx), None);
+    let mut ctx = EvalContext::default();
+    assert_eq!(
+        number(constant(vector(1.0, 2.0, 0.0))).evaluate(&mut ctx),
+        None
+    );
 }
 
 #[test]
 fn number_referencing_a_point_position_is_undefined() {
-    let ctx = ctx_with(&[(0, ObjectValue::Point(DVec3::new(1.0, 2.0, 0.0)))]);
+    let mut ctx = ctx_with(&[(0, ObjectValue::Point(DVec3::new(1.0, 2.0, 0.0)))]);
     assert_eq!(
-        number(reference(0, Property::Position)).evaluate(&ctx),
+        number(reference(0, Property::Position)).evaluate(&mut ctx),
         None
     );
 }
 
 #[test]
 fn reference_to_a_property_the_object_does_not_have_is_undefined() {
-    let ctx = ctx_with(&[
+    let mut ctx = ctx_with(&[
         (0, ObjectValue::Point(DVec3::new(1.0, 2.0, 0.0))),
         (1, ObjectValue::Number(real(3.0))),
     ]);
-    assert_eq!(number(reference(0, Property::Value)).evaluate(&ctx), None);
-    assert_eq!(point(reference(1, Property::Position)).evaluate(&ctx), None);
+    assert_eq!(
+        number(reference(0, Property::Value)).evaluate(&mut ctx),
+        None
+    );
+    assert_eq!(
+        point(reference(1, Property::Position)).evaluate(&mut ctx),
+        None
+    );
 }
 
 #[test]
 fn number_with_undefined_value_is_undefined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let sqrt_of_negative_real = call(BuiltInFn::Sqrt, vec![constant(real(-1.0))]);
-    assert_eq!(number(sqrt_of_negative_real).evaluate(&ctx), None);
-    assert_eq!(number(reference(3, Property::Value)).evaluate(&ctx), None);
+    assert_eq!(number(sqrt_of_negative_real).evaluate(&mut ctx), None);
+    assert_eq!(
+        number(reference(3, Property::Value)).evaluate(&mut ctx),
+        None
+    );
 }
 
 #[test]
 fn non_finite_constants_make_objects_undefined() {
-    let ctx = EvalContext::default();
-    assert_eq!(number(constant(real(f64::INFINITY))).evaluate(&ctx), None);
-    assert_eq!(number(constant(real(f64::NAN))).evaluate(&ctx), None);
+    let mut ctx = EvalContext::default();
     assert_eq!(
-        number(constant(complex(0.0, f64::INFINITY))).evaluate(&ctx),
+        number(constant(real(f64::INFINITY))).evaluate(&mut ctx),
+        None
+    );
+    assert_eq!(number(constant(real(f64::NAN))).evaluate(&mut ctx), None);
+    assert_eq!(
+        number(constant(complex(0.0, f64::INFINITY))).evaluate(&mut ctx),
         None
     );
     assert_eq!(
-        point(constant(vector(f64::INFINITY, 0.0, 0.0))).evaluate(&ctx),
+        point(constant(vector(f64::INFINITY, 0.0, 0.0))).evaluate(&mut ctx),
         None
     );
 }
 
 #[test]
 fn non_finite_referenced_values_make_objects_undefined() {
-    let ctx = ctx_with(&[
+    let mut ctx = ctx_with(&[
         (0, ObjectValue::Number(real(f64::NAN))),
         (1, ObjectValue::Point(DVec3::new(0.0, f64::INFINITY, 0.0))),
     ]);
-    assert_eq!(number(reference(0, Property::Value)).evaluate(&ctx), None);
-    assert_eq!(point(reference(1, Property::Position)).evaluate(&ctx), None);
+    assert_eq!(
+        number(reference(0, Property::Value)).evaluate(&mut ctx),
+        None
+    );
+    assert_eq!(
+        point(reference(1, Property::Position)).evaluate(&mut ctx),
+        None
+    );
 }
 
 #[test]
 fn evaluated_values_never_carry_negative_zero() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let value = property_of(
-        number(neg(constant(real(0.0)))).evaluate(&ctx),
+        number(neg(constant(real(0.0)))).evaluate(&mut ctx),
         Property::Value,
     );
     let Value::Real(x) = value else {
@@ -388,7 +415,7 @@ fn evaluated_values_never_carry_negative_zero() {
     };
     assert!(!x.is_sign_negative());
     let value = property_of(
-        number(neg(constant(complex(4.0, 0.0)))).evaluate(&ctx),
+        number(neg(constant(complex(4.0, 0.0)))).evaluate(&mut ctx),
         Property::Value,
     );
     let Value::Complex(z) = value else {
@@ -396,7 +423,7 @@ fn evaluated_values_never_carry_negative_zero() {
     };
     assert!(!z.im.is_sign_negative());
     let value = property_of(
-        point(neg(constant(vector(0.0, 0.0, 0.0)))).evaluate(&ctx),
+        point(neg(constant(vector(0.0, 0.0, 0.0)))).evaluate(&mut ctx),
         Property::Position,
     );
     let Value::Vector(p) = value else {
@@ -407,12 +434,12 @@ fn evaluated_values_never_carry_negative_zero() {
 
 #[test]
 fn segment_exposes_each_endpoint_under_its_own_property() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let result = segment(
         constant(vector(1.0, 2.0, 0.0)),
         constant(vector(-3.0, 4.0, 5.0)),
     )
-    .evaluate(&ctx);
+    .evaluate(&mut ctx);
     assert_eq!(
         result,
         Some(ObjectValue::Segment {
@@ -429,13 +456,13 @@ fn segment_exposes_each_endpoint_under_its_own_property() {
 
 #[test]
 fn segment_with_coincident_endpoints_is_defined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     assert_eq!(
         segment(
             constant(vector(2.0, 2.0, 0.0)),
             constant(vector(2.0, 2.0, 0.0))
         )
-        .evaluate(&ctx),
+        .evaluate(&mut ctx),
         Some(ObjectValue::Segment {
             start: DVec3::new(2.0, 2.0, 0.0),
             end: DVec3::new(2.0, 2.0, 0.0),
@@ -445,16 +472,16 @@ fn segment_with_coincident_endpoints_is_defined() {
 
 #[test]
 fn segment_endpoints_must_be_vectors() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let good = || constant(vector(1.0, 0.0, 0.0));
     for bad in [real(2.0), complex(1.0, 0.0), complex(1.0, 2.0)] {
         assert_eq!(
-            segment(constant(bad.clone()), good()).evaluate(&ctx),
+            segment(constant(bad.clone()), good()).evaluate(&mut ctx),
             None,
             "start = {bad:?}"
         );
         assert_eq!(
-            segment(good(), constant(bad.clone())).evaluate(&ctx),
+            segment(good(), constant(bad.clone())).evaluate(&mut ctx),
             None,
             "end = {bad:?}"
         );
@@ -463,7 +490,7 @@ fn segment_endpoints_must_be_vectors() {
 
 #[test]
 fn segment_with_an_undefined_endpoint_is_undefined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let good = || constant(vector(1.0, 0.0, 0.0));
     let missing = || reference(7, Property::Position);
     let division_by_zero = || {
@@ -473,15 +500,15 @@ fn segment_with_an_undefined_endpoint_is_undefined() {
             constant(real(0.0)),
         )
     };
-    assert_eq!(segment(missing(), good()).evaluate(&ctx), None);
-    assert_eq!(segment(good(), missing()).evaluate(&ctx), None);
-    assert_eq!(segment(division_by_zero(), good()).evaluate(&ctx), None);
-    assert_eq!(segment(good(), division_by_zero()).evaluate(&ctx), None);
+    assert_eq!(segment(missing(), good()).evaluate(&mut ctx), None);
+    assert_eq!(segment(good(), missing()).evaluate(&mut ctx), None);
+    assert_eq!(segment(division_by_zero(), good()).evaluate(&mut ctx), None);
+    assert_eq!(segment(good(), division_by_zero()).evaluate(&mut ctx), None);
 }
 
 #[test]
 fn segment_between_two_referenced_points() {
-    let ctx = ctx_with(&[
+    let mut ctx = ctx_with(&[
         (0, ObjectValue::Point(DVec3::new(0.0, 0.0, 0.0))),
         (1, ObjectValue::Point(DVec3::new(3.0, 4.0, 0.0))),
     ]);
@@ -490,7 +517,7 @@ fn segment_between_two_referenced_points() {
             reference(1, Property::Position),
             reference(0, Property::Position)
         )
-        .evaluate(&ctx),
+        .evaluate(&mut ctx),
         Some(ObjectValue::Segment {
             start: DVec3::new(3.0, 4.0, 0.0),
             end: DVec3::new(0.0, 0.0, 0.0),
@@ -500,8 +527,8 @@ fn segment_between_two_referenced_points() {
 
 #[test]
 fn circle_exposes_its_center_and_radius() {
-    let ctx = EvalContext::default();
-    let result = circle(constant(vector(1.0, -1.0, 2.0)), constant(real(2.5))).evaluate(&ctx);
+    let mut ctx = EvalContext::default();
+    let result = circle(constant(vector(1.0, -1.0, 2.0)), constant(real(2.5))).evaluate(&mut ctx);
     assert_eq!(
         result,
         Some(ObjectValue::Circle {
@@ -518,17 +545,17 @@ fn circle_exposes_its_center_and_radius() {
 
 #[test]
 fn circle_with_zero_radius_is_defined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let center = || constant(vector(1.0, 1.0, 0.0));
     let expected = Some(ObjectValue::Circle {
         center: DVec3::new(1.0, 1.0, 0.0),
         radius: 0.0,
     });
     assert_eq!(
-        circle(center(), constant(real(0.0))).evaluate(&ctx),
+        circle(center(), constant(real(0.0))).evaluate(&mut ctx),
         expected
     );
-    let from_negative_zero = circle(center(), neg(constant(real(0.0)))).evaluate(&ctx);
+    let from_negative_zero = circle(center(), neg(constant(real(0.0)))).evaluate(&mut ctx);
     assert_eq!(from_negative_zero, expected);
     let radius = property_of(from_negative_zero, Property::Radius);
     let Value::Real(r) = radius else {
@@ -539,11 +566,11 @@ fn circle_with_zero_radius_is_defined() {
 
 #[test]
 fn circle_with_negative_radius_is_undefined_without_tolerance() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let center = || constant(vector(0.0, 0.0, 0.0));
     for radius in [-1.0, -1e-15, -f64::MIN_POSITIVE, -5e-324] {
         assert_eq!(
-            circle(center(), constant(real(radius))).evaluate(&ctx),
+            circle(center(), constant(real(radius))).evaluate(&mut ctx),
             None,
             "radius = {radius:e}"
         );
@@ -552,10 +579,10 @@ fn circle_with_negative_radius_is_undefined_without_tolerance() {
 
 #[test]
 fn circle_accepts_a_nearly_real_complex_radius_as_a_real() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let center = || constant(vector(0.0, 0.0, 0.0));
     for radius in [complex(2.0, 0.0), complex(2.0, 1e-12)] {
-        let result = circle(center(), constant(radius.clone())).evaluate(&ctx);
+        let result = circle(center(), constant(radius.clone())).evaluate(&mut ctx);
         assert_eq!(
             result,
             Some(ObjectValue::Circle {
@@ -570,57 +597,63 @@ fn circle_accepts_a_nearly_real_complex_radius_as_a_real() {
 
 #[test]
 fn circle_rejects_a_truly_complex_or_nearly_real_negative_radius() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let center = || constant(vector(0.0, 0.0, 0.0));
     assert_eq!(
-        circle(center(), constant(complex(2.0, 0.5))).evaluate(&ctx),
+        circle(center(), constant(complex(2.0, 0.5))).evaluate(&mut ctx),
         None
     );
     assert_eq!(
-        circle(center(), constant(complex(-1.0, 1e-12))).evaluate(&ctx),
+        circle(center(), constant(complex(-1.0, 1e-12))).evaluate(&mut ctx),
         None
     );
 }
 
 #[test]
 fn circle_needs_a_vector_center_and_a_number_radius() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let center = || constant(vector(0.0, 0.0, 0.0));
     let radius = || constant(real(1.0));
     assert_eq!(
-        circle(center(), constant(vector(1.0, 0.0, 0.0))).evaluate(&ctx),
+        circle(center(), constant(vector(1.0, 0.0, 0.0))).evaluate(&mut ctx),
         None
     );
-    assert_eq!(circle(constant(real(1.0)), radius()).evaluate(&ctx), None);
     assert_eq!(
-        circle(constant(complex(1.0, 1.0)), radius()).evaluate(&ctx),
+        circle(constant(real(1.0)), radius()).evaluate(&mut ctx),
+        None
+    );
+    assert_eq!(
+        circle(constant(complex(1.0, 1.0)), radius()).evaluate(&mut ctx),
         None
     );
 }
 
 #[test]
 fn circle_with_an_undefined_center_or_radius_is_undefined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let center = || constant(vector(0.0, 0.0, 0.0));
     let radius = || constant(real(1.0));
     let sqrt_of_negative_real = call(BuiltInFn::Sqrt, vec![constant(real(-1.0))]);
     assert_eq!(
-        circle(reference(7, Property::Position), radius()).evaluate(&ctx),
+        circle(reference(7, Property::Position), radius()).evaluate(&mut ctx),
         None
     );
     assert_eq!(
-        circle(center(), reference(7, Property::Value)).evaluate(&ctx),
+        circle(center(), reference(7, Property::Value)).evaluate(&mut ctx),
         None
     );
-    assert_eq!(circle(center(), sqrt_of_negative_real).evaluate(&ctx), None);
+    assert_eq!(
+        circle(center(), sqrt_of_negative_real).evaluate(&mut ctx),
+        None
+    );
 }
 
 #[test]
 fn non_finite_endpoints_or_radius_are_undefined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let origin = || constant(vector(0.0, 0.0, 0.0));
     assert_eq!(
-        segment(origin(), constant(vector(f64::NAN, 0.0, 0.0))).evaluate(&ctx),
+        segment(origin(), constant(vector(f64::NAN, 0.0, 0.0))).evaluate(&mut ctx),
         None
     );
     assert_eq!(
@@ -628,22 +661,22 @@ fn non_finite_endpoints_or_radius_are_undefined() {
             constant(vector(0.0, f64::INFINITY, 0.0)),
             constant(real(1.0))
         )
-        .evaluate(&ctx),
+        .evaluate(&mut ctx),
         None
     );
     assert_eq!(
-        circle(origin(), constant(real(f64::INFINITY))).evaluate(&ctx),
+        circle(origin(), constant(real(f64::INFINITY))).evaluate(&mut ctx),
         None
     );
     assert_eq!(
-        circle(origin(), constant(real(f64::NAN))).evaluate(&ctx),
+        circle(origin(), constant(real(f64::NAN))).evaluate(&mut ctx),
         None
     );
 }
 
 #[test]
 fn circle_centered_at_a_point_through_another() {
-    let ctx = ctx_with(&[
+    let mut ctx = ctx_with(&[
         (0, ObjectValue::Point(DVec3::new(1.0, 1.0, 0.0))),
         (1, ObjectValue::Point(DVec3::new(4.0, 5.0, 0.0))),
     ]);
@@ -655,7 +688,7 @@ fn circle_centered_at_a_point_through_another() {
             reference(0, Property::Position),
         )],
     );
-    let result = circle(reference(0, Property::Position), radius).evaluate(&ctx);
+    let result = circle(reference(0, Property::Position), radius).evaluate(&mut ctx);
     assert_vector_close(property_of(result.clone(), Property::Center), 1.0, 1.0, 0.0);
     assert_real_close(property_of(result, Property::Radius), 5.0);
 }
@@ -663,14 +696,14 @@ fn circle_centered_at_a_point_through_another() {
 #[test]
 fn circle_with_radius_a_minus_one_vanishes_below_one_instead_of_bouncing() {
     for (a, expected_radius) in [(2.0, Some(1.0)), (1.0, Some(0.0)), (0.5, None)] {
-        let ctx = ctx_with(&[(0, ObjectValue::Number(real(a)))]);
+        let mut ctx = ctx_with(&[(0, ObjectValue::Number(real(a)))]);
         let radius = binary(
             BinaryOp::Sub,
             reference(0, Property::Value),
             constant(real(1.0)),
         );
         assert_eq!(
-            circle(constant(vector(0.0, 0.0, 0.0)), radius).evaluate(&ctx),
+            circle(constant(vector(0.0, 0.0, 0.0)), radius).evaluate(&mut ctx),
             expected_radius.map(|radius| ObjectValue::Circle {
                 center: DVec3::ZERO,
                 radius,
@@ -682,7 +715,7 @@ fn circle_with_radius_a_minus_one_vanishes_below_one_instead_of_bouncing() {
 
 #[test]
 fn dependents_read_the_requested_property_of_a_segment_or_circle() {
-    let ctx = ctx_with(&[
+    let mut ctx = ctx_with(&[
         (
             0,
             ObjectValue::Segment {
@@ -699,24 +732,33 @@ fn dependents_read_the_requested_property_of_a_segment_or_circle() {
         ),
     ]);
     assert_eq!(
-        point(reference(0, Property::Start)).evaluate(&ctx),
+        point(reference(0, Property::Start)).evaluate(&mut ctx),
         Some(ObjectValue::Point(DVec3::new(1.0, 2.0, 0.0)))
     );
     assert_eq!(
-        point(reference(0, Property::End)).evaluate(&ctx),
+        point(reference(0, Property::End)).evaluate(&mut ctx),
         Some(ObjectValue::Point(DVec3::new(5.0, 6.0, 0.0)))
     );
     assert_eq!(
-        point(reference(1, Property::Center)).evaluate(&ctx),
+        point(reference(1, Property::Center)).evaluate(&mut ctx),
         Some(ObjectValue::Point(DVec3::new(-1.0, 3.0, 0.0)))
     );
     assert_eq!(
-        number(reference(1, Property::Radius)).evaluate(&ctx),
+        number(reference(1, Property::Radius)).evaluate(&mut ctx),
         Some(ObjectValue::Number(real(4.0)))
     );
-    assert_eq!(point(reference(1, Property::Radius)).evaluate(&ctx), None);
-    assert_eq!(number(reference(0, Property::Start)).evaluate(&ctx), None);
-    assert_eq!(point(reference(0, Property::Position)).evaluate(&ctx), None);
+    assert_eq!(
+        point(reference(1, Property::Radius)).evaluate(&mut ctx),
+        None
+    );
+    assert_eq!(
+        number(reference(0, Property::Start)).evaluate(&mut ctx),
+        None
+    );
+    assert_eq!(
+        point(reference(0, Property::Position)).evaluate(&mut ctx),
+        None
+    );
 }
 
 fn ids(ids: &[u64]) -> BTreeSet<ObjectId> {
@@ -827,29 +869,41 @@ fn unit_circle() -> Expr {
     )
 }
 
+fn curve_value(from: f64, to: f64, name: &str, position: Expr) -> Option<ObjectValue> {
+    Some(ObjectValue::Curve(CurveShape {
+        from,
+        to,
+        variable: name.to_string(),
+        position,
+    }))
+}
+
+fn graph_value(from: f64, to: f64, expression: Expr) -> Option<ObjectValue> {
+    let position = vector_expr(variable("x"), expression, constant(real(0.0)));
+    curve_value(from, to, "x", position)
+}
+
+fn circle_curve() -> ObjectValue {
+    curve_value(0.0, 1.0, "t", unit_circle()).unwrap()
+}
+
 #[test]
-fn graph_and_curve_evaluate_to_their_bounds() {
-    let ctx = EvalContext::default();
+fn graph_and_curve_evaluate_to_their_bounds_and_formula() {
+    let mut ctx = EvalContext::default();
     let exp = call(BuiltInFn::Exp, vec![variable("x")]);
     assert_eq!(
-        graph(exp, constant(real(0.0)), constant(real(10.0))).evaluate(&ctx),
-        Some(ObjectValue::Curve {
-            from: 0.0,
-            to: 10.0
-        })
+        graph(exp.clone(), constant(real(0.0)), constant(real(10.0))).evaluate(&mut ctx),
+        graph_value(0.0, 10.0, exp)
     );
     assert_eq!(
-        curve(unit_circle(), constant(real(-1.0)), constant(real(6.5))).evaluate(&ctx),
-        Some(ObjectValue::Curve {
-            from: -1.0,
-            to: 6.5
-        })
+        curve(unit_circle(), constant(real(-1.0)), constant(real(6.5))).evaluate(&mut ctx),
+        curve_value(-1.0, 6.5, "t", unit_circle())
     );
 }
 
 #[test]
 fn bounds_can_come_from_other_objects() {
-    let ctx = ctx_with(&[
+    let mut ctx = ctx_with(&[
         (0, ObjectValue::Number(real(-2.0))),
         (1, ObjectValue::Number(complex(3.0, 1e-12))),
     ]);
@@ -859,25 +913,22 @@ fn bounds_can_come_from_other_objects() {
             reference(0, Property::Value),
             reference(1, Property::Value)
         )
-        .evaluate(&ctx),
-        Some(ObjectValue::Curve {
-            from: -2.0,
-            to: 3.0
-        })
+        .evaluate(&mut ctx),
+        graph_value(-2.0, 3.0, variable("x"))
     );
 }
 
 #[test]
 fn bounds_must_be_increasing() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     for (from, to) in [(1.0, 1.0), (2.0, 1.0)] {
         assert_eq!(
-            graph(variable("x"), constant(real(from)), constant(real(to))).evaluate(&ctx),
+            graph(variable("x"), constant(real(from)), constant(real(to))).evaluate(&mut ctx),
             None,
             "[{from}, {to}]"
         );
         assert_eq!(
-            curve(unit_circle(), constant(real(from)), constant(real(to))).evaluate(&ctx),
+            curve(unit_circle(), constant(real(from)), constant(real(to))).evaluate(&mut ctx),
             None,
             "[{from}, {to}]"
         );
@@ -886,7 +937,7 @@ fn bounds_must_be_increasing() {
 
 #[test]
 fn bounds_must_be_real_and_defined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let one = || constant(real(1.0));
     let invalid = [
         constant(vector(1.0, 0.0, 0.0)),
@@ -898,12 +949,12 @@ fn bounds_must_be_real_and_defined() {
     ];
     for bound in invalid {
         assert_eq!(
-            graph(variable("x"), bound.clone(), one()).evaluate(&ctx),
+            graph(variable("x"), bound.clone(), one()).evaluate(&mut ctx),
             None,
             "from = {bound:?}"
         );
         assert_eq!(
-            curve(unit_circle(), constant(real(0.0)), bound.clone()).evaluate(&ctx),
+            curve(unit_circle(), constant(real(0.0)), bound.clone()).evaluate(&mut ctx),
             None,
             "to = {bound:?}"
         );
@@ -913,15 +964,15 @@ fn bounds_must_be_real_and_defined() {
 #[test]
 fn graph_using_a_missing_object_is_undefined_not_empty() {
     let scaled = binary(BinaryOp::Mul, reference(5, Property::Value), variable("x"));
-    let empty = EvalContext::default();
+    let mut empty = EvalContext::default();
     assert_eq!(
-        graph(scaled.clone(), constant(real(0.0)), constant(real(1.0))).evaluate(&empty),
+        graph(scaled.clone(), constant(real(0.0)), constant(real(1.0))).evaluate(&mut empty),
         None
     );
-    let with_a = ctx_with(&[(5, ObjectValue::Number(real(2.0)))]);
+    let mut with_a = ctx_with(&[(5, ObjectValue::Number(real(2.0)))]);
     assert_eq!(
-        graph(scaled, constant(real(0.0)), constant(real(1.0))).evaluate(&with_a),
-        Some(ObjectValue::Curve { from: 0.0, to: 1.0 })
+        graph(scaled.clone(), constant(real(0.0)), constant(real(1.0))).evaluate(&mut with_a),
+        graph_value(0.0, 1.0, scaled)
     );
     let moving = vector_expr(
         reference(5, Property::Value),
@@ -929,18 +980,23 @@ fn graph_using_a_missing_object_is_undefined_not_empty() {
         constant(real(0.0)),
     );
     assert_eq!(
-        curve(moving, constant(real(0.0)), constant(real(1.0))).evaluate(&empty),
+        curve(moving, constant(real(0.0)), constant(real(1.0))).evaluate(&mut empty),
         None
     );
 }
 
 #[test]
 fn expression_is_not_evaluated_with_the_bounds() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let never_defined = call(BuiltInFn::Sqrt, vec![constant(real(-1.0))]);
     assert_eq!(
-        graph(never_defined, constant(real(0.0)), constant(real(1.0))).evaluate(&ctx),
-        Some(ObjectValue::Curve { from: 0.0, to: 1.0 })
+        graph(
+            never_defined.clone(),
+            constant(real(0.0)),
+            constant(real(1.0))
+        )
+        .evaluate(&mut ctx),
+        graph_value(0.0, 1.0, never_defined)
     );
     assert_eq!(
         curve(
@@ -948,8 +1004,8 @@ fn expression_is_not_evaluated_with_the_bounds() {
             constant(real(0.0)),
             constant(real(1.0))
         )
-        .evaluate(&ctx),
-        Some(ObjectValue::Curve { from: 0.0, to: 1.0 })
+        .evaluate(&mut ctx),
+        curve_value(0.0, 1.0, "t", constant(real(3.0)))
     );
 }
 
@@ -991,9 +1047,9 @@ fn camera(center: Expr, extent: Expr) -> Construction {
 
 #[test]
 fn camera_exposes_its_center_and_extent() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     assert_eq!(
-        camera(constant(vector(2.0, -1.0, 0.0)), constant(real(6.0))).evaluate(&ctx),
+        camera(constant(vector(2.0, -1.0, 0.0)), constant(real(6.0))).evaluate(&mut ctx),
         Some(ObjectValue::Camera {
             center: DVec3::new(2.0, -1.0, 0.0),
             extent: 6.0
@@ -1003,10 +1059,10 @@ fn camera_exposes_its_center_and_extent() {
 
 #[test]
 fn camera_with_an_invalid_extent_is_undefined() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     for extent in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert_eq!(
-            camera(constant(vector(0.0, 0.0, 0.0)), constant(real(extent))).evaluate(&ctx),
+            camera(constant(vector(0.0, 0.0, 0.0)), constant(real(extent))).evaluate(&mut ctx),
             None,
             "extent = {extent}"
         );
@@ -1015,15 +1071,15 @@ fn camera_with_an_invalid_extent_is_undefined() {
 
 #[test]
 fn camera_needs_a_point_and_a_real() {
-    let ctx = EvalContext::default();
+    let mut ctx = EvalContext::default();
     let point = || constant(vector(0.0, 0.0, 0.0));
     assert_eq!(
-        camera(constant(real(1.0)), constant(real(8.0))).evaluate(&ctx),
+        camera(constant(real(1.0)), constant(real(8.0))).evaluate(&mut ctx),
         None
     );
-    assert_eq!(camera(point(), point()).evaluate(&ctx), None);
+    assert_eq!(camera(point(), point()).evaluate(&mut ctx), None);
     assert_eq!(
-        camera(point(), constant(complex(8.0, 1.0))).evaluate(&ctx),
+        camera(point(), constant(complex(8.0, 1.0))).evaluate(&mut ctx),
         None
     );
 }
@@ -1076,8 +1132,8 @@ fn on_circle(center: DVec3, radius: f64) -> EvalContext {
 
 #[test]
 fn a_point_on_a_segment_goes_from_start_to_end() {
-    let ctx = on_segment(DVec3::new(0.0, 3.0, 0.0), DVec3::new(5.0, 3.0, 0.0));
-    let at = |t: f64| point_on(1, constant(real(t))).evaluate(&ctx);
+    let mut ctx = on_segment(DVec3::new(0.0, 3.0, 0.0), DVec3::new(5.0, 3.0, 0.0));
+    let mut at = |t: f64| point_on(1, constant(real(t))).evaluate(&mut ctx);
     assert_eq!(at(0.5), Some(ObjectValue::Point(DVec3::new(2.5, 3.0, 0.0))));
     for step in 0..=1000 {
         let t = f64::from(step) / 1000.0;
@@ -1093,8 +1149,8 @@ fn a_point_on_a_segment_goes_from_start_to_end() {
 fn a_point_on_a_segment_lands_exactly_on_its_ends() {
     let start = DVec3::new(0.1, -0.7, 0.0);
     let end = DVec3::new(0.3, 0.2, 0.0);
-    let ctx = on_segment(start, end);
-    let at = |t: f64| point_on(1, constant(real(t))).evaluate(&ctx);
+    let mut ctx = on_segment(start, end);
+    let mut at = |t: f64| point_on(1, constant(real(t))).evaluate(&mut ctx);
     assert_eq!(at(0.0), Some(ObjectValue::Point(start)));
     assert_eq!(at(1.0), Some(ObjectValue::Point(end)));
 }
@@ -1103,8 +1159,8 @@ fn a_point_on_a_segment_lands_exactly_on_its_ends() {
 fn a_parameter_beyond_the_segment_keeps_the_point_at_its_ends() {
     let start = DVec3::new(-1.0, 0.0, 0.0);
     let end = DVec3::new(2.0, 1.0, 0.0);
-    let ctx = on_segment(start, end);
-    let at = |t: f64| point_on(1, constant(real(t))).evaluate(&ctx);
+    let mut ctx = on_segment(start, end);
+    let mut at = |t: f64| point_on(1, constant(real(t))).evaluate(&mut ctx);
     assert_eq!(at(1.37), Some(ObjectValue::Point(end)));
     assert_eq!(at(1e300), Some(ObjectValue::Point(end)));
     assert_eq!(at(-0.37), Some(ObjectValue::Point(start)));
@@ -1112,10 +1168,10 @@ fn a_parameter_beyond_the_segment_keeps_the_point_at_its_ends() {
 
 #[test]
 fn a_point_on_a_circle_turns_with_its_angle() {
-    let ctx = on_circle(DVec3::new(1.0, 2.0, 0.0), 2.0);
-    let at = |angle: f64| {
+    let mut ctx = on_circle(DVec3::new(1.0, 2.0, 0.0), 2.0);
+    let mut at = |angle: f64| {
         property_of(
-            point_on(1, constant(real(angle))).evaluate(&ctx),
+            point_on(1, constant(real(angle))).evaluate(&mut ctx),
             Property::Position,
         )
     };
@@ -1129,9 +1185,9 @@ fn a_point_on_a_circle_turns_with_its_angle() {
 #[test]
 fn a_point_on_a_circle_of_radius_zero_is_its_center() {
     let center = DVec3::new(1.0, -2.0, 0.0);
-    let ctx = on_circle(center, 0.0);
+    let mut ctx = on_circle(center, 0.0);
     assert_eq!(
-        point_on(1, constant(real(2.0))).evaluate(&ctx),
+        point_on(1, constant(real(2.0))).evaluate(&mut ctx),
         Some(ObjectValue::Point(center))
     );
 }
@@ -1139,25 +1195,27 @@ fn a_point_on_a_circle_of_radius_zero_is_its_center() {
 #[test]
 fn a_point_on_a_missing_or_unfit_object_is_undefined() {
     let half = || constant(real(0.5));
-    assert_eq!(point_on(1, half()).evaluate(&EvalContext::default()), None);
+    assert_eq!(
+        point_on(1, half()).evaluate(&mut EvalContext::default()),
+        None
+    );
     let unfit = [
         ObjectValue::Number(real(1.0)),
         ObjectValue::Point(DVec3::ZERO),
-        ObjectValue::Curve { from: 0.0, to: 1.0 },
         ObjectValue::Camera {
             center: DVec3::ZERO,
             extent: 8.0,
         },
     ];
     for target in unfit {
-        let ctx = ctx_with(&[(1, target.clone())]);
-        assert_eq!(point_on(1, half()).evaluate(&ctx), None, "{target:?}");
+        let mut ctx = ctx_with(&[(1, target.clone())]);
+        assert_eq!(point_on(1, half()).evaluate(&mut ctx), None, "{target:?}");
     }
 }
 
 #[test]
 fn a_parameter_that_is_not_a_finite_real_leaves_the_point_undefined() {
-    let ctx = on_segment(DVec3::ZERO, DVec3::X);
+    let mut ctx = on_segment(DVec3::ZERO, DVec3::X);
     let parameters = [
         constant(vector(0.5, 0.0, 0.0)),
         constant(complex(0.5, 1.0)),
@@ -1167,21 +1225,21 @@ fn a_parameter_that_is_not_a_finite_real_leaves_the_point_undefined() {
     ];
     for parameter in parameters {
         assert_eq!(
-            point_on(1, parameter.clone()).evaluate(&ctx),
+            point_on(1, parameter.clone()).evaluate(&mut ctx),
             None,
             "{parameter:?}"
         );
     }
     assert_eq!(
-        point_on(1, constant(complex(0.5, 0.0))).evaluate(&ctx),
+        point_on(1, constant(complex(0.5, 0.0))).evaluate(&mut ctx),
         Some(ObjectValue::Point(DVec3::new(0.5, 0.0, 0.0)))
     );
 }
 
 #[test]
 fn a_point_on_an_object_whose_position_overflows_is_undefined() {
-    let ctx = on_circle(DVec3::new(1e308, 0.0, 0.0), 1e308);
-    assert_eq!(point_on(1, constant(real(0.0))).evaluate(&ctx), None);
+    let mut ctx = on_circle(DVec3::new(1e308, 0.0, 0.0), 1e308);
+    assert_eq!(point_on(1, constant(real(0.0))).evaluate(&mut ctx), None);
 }
 
 #[test]
@@ -1227,4 +1285,75 @@ fn only_a_point_with_a_constant_vector_position_is_free() {
         .free_position(),
         None
     );
+}
+
+fn on_graph(from: f64, to: f64, expression: Expr) -> EvalContext {
+    ctx_with(&[(1, graph_value(from, to, expression).unwrap())])
+}
+
+fn squared_x() -> Expr {
+    binary(BinaryOp::Pow, variable("x"), constant(real(2.0)))
+}
+
+#[test]
+fn a_point_on_a_graph_sits_at_x_and_f_of_x() {
+    let mut ctx = on_graph(0.0, 2.0, squared_x());
+    assert_eq!(
+        point_on(1, constant(real(1.5))).evaluate(&mut ctx),
+        Some(ObjectValue::Point(DVec3::new(1.5, 2.25, 0.0)))
+    );
+}
+
+#[test]
+fn a_parameter_beyond_the_graph_keeps_the_point_at_its_ends() {
+    let mut ctx = on_graph(0.0, 2.0, squared_x());
+    let mut at = |x: f64| point_on(1, constant(real(x))).evaluate(&mut ctx);
+    let end = Some(ObjectValue::Point(DVec3::new(2.0, 4.0, 0.0)));
+    assert_eq!(at(5.0), end);
+    assert_eq!(at(1e300), end);
+    assert_eq!(at(-1.0), Some(ObjectValue::Point(DVec3::ZERO)));
+}
+
+#[test]
+fn a_point_on_a_curve_follows_its_parameter() {
+    let mut ctx = ctx_with(&[(1, curve_value(0.0, 2.0 * PI, "t", unit_circle()).unwrap())]);
+    let value = point_on(1, constant(real(FRAC_PI_2))).evaluate(&mut ctx);
+    assert_vector_close(property_of(value, Property::Position), 0.0, 1.0, 0.0);
+}
+
+#[test]
+fn a_point_where_the_formula_is_undefined_is_undefined() {
+    let root = call(BuiltInFn::Sqrt, vec![variable("x")]);
+    let mut ctx = on_graph(-1.0, 1.0, root);
+    let mut at = |x: f64| point_on(1, constant(real(x))).evaluate(&mut ctx);
+    assert_eq!(
+        at(0.25),
+        Some(ObjectValue::Point(DVec3::new(0.25, 0.5, 0.0)))
+    );
+    assert_eq!(at(-0.5), None);
+    assert_eq!(at(f64::NAN), None);
+}
+
+#[test]
+fn a_point_on_a_graph_reads_the_objects_its_formula_uses() {
+    let a_times_x = binary(BinaryOp::Mul, reference(5, Property::Value), variable("x"));
+    let mut ctx = ctx_with(&[
+        (5, ObjectValue::Number(real(3.0))),
+        (1, graph_value(0.0, 2.0, a_times_x).unwrap()),
+    ]);
+    assert_eq!(
+        point_on(1, constant(real(2.0))).evaluate(&mut ctx),
+        Some(ObjectValue::Point(DVec3::new(2.0, 6.0, 0.0)))
+    );
+}
+
+#[test]
+fn a_point_on_a_curve_leaves_the_variables_as_it_found_them() {
+    let mut ctx = on_graph(0.0, 2.0, variable("x"));
+    ctx.variables.push(("x".to_string(), real(100.0)));
+    assert_eq!(
+        point_on(1, constant(real(1.0))).evaluate(&mut ctx),
+        Some(ObjectValue::Point(DVec3::new(1.0, 1.0, 0.0)))
+    );
+    assert_eq!(ctx.variables, vec![("x".to_string(), real(100.0))]);
 }

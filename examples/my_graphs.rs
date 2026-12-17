@@ -10,14 +10,14 @@ fn main() -> io::Result<()> {
     let mut scene = Scene::new();
     axes(&mut scene, 2.0);
     scene.add(graph(
-        "f",
+        "C_f",
         add(add(mul(x(), x()), mul(real(4.0), x())), real(4.0)),
         -8.0,
         8.0,
         colored(BLUE, LineStyle::Solid),
     ));
     scene.add(graph(
-        "g",
+        "C_g",
         call(BuiltInFn::Sqrt, vec![x()]),
         -8.0,
         8.0,

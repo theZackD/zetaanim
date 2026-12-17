@@ -58,8 +58,25 @@ pub enum ObjectValue {
     Point(DVec3),
     Segment { start: DVec3, end: DVec3 },
     Circle { center: DVec3, radius: f64 },
-    Curve { from: f64, to: f64 },
+    Curve(CurveShape),
     Camera { center: DVec3, extent: f64 },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CurveShape {
+    pub from: f64,
+    pub to: f64,
+    pub variable: String,
+    pub position: Expr,
+}
+
+impl CurveShape {
+    pub fn point(&self, ctx: &mut EvalContext, t: f64) -> Option<DVec3> {
+        ctx.variables.push((self.variable.clone(), Value::Real(t)));
+        let position = self.position.evaluate(ctx);
+        ctx.variables.pop();
+        position?.as_vector()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -88,7 +105,7 @@ impl Construction {
         }
     }
 
-    pub fn evaluate(&self, ctx: &EvalContext) -> Option<ObjectValue> {
+    pub fn evaluate(&self, ctx: &mut EvalContext) -> Option<ObjectValue> {
         match self {
             Construction::Point { position } => {
                 Some(ObjectValue::Point(position.evaluate(ctx)?.as_vector()?))
@@ -103,10 +120,13 @@ impl Construction {
                         Value::Vector(*center + *radius * DVec3::new(t.cos(), t.sin(), 0.0))
                             .finite()?
                     }
-                    ObjectValue::Number(_)
-                    | ObjectValue::Point(_)
-                    | ObjectValue::Curve { .. }
-                    | ObjectValue::Camera { .. } => return None,
+                    ObjectValue::Curve(curve) => {
+                        let curve = curve.clone();
+                        Value::Vector(curve.point(ctx, t.max(curve.from).min(curve.to))?)
+                    }
+                    ObjectValue::Number(_) | ObjectValue::Point(_) | ObjectValue::Camera { .. } => {
+                        return None;
+                    }
                 };
                 Some(ObjectValue::Point(position.as_vector()?))
             }
@@ -140,40 +160,24 @@ impl Construction {
             }
 
             Construction::Graph {
+                variable,
                 expression,
                 from,
                 to,
-                ..
             } => {
-                for dep in expression.dependencies() {
-                    if !(ctx.objects.contains_key(&dep)) {
-                        return None;
-                    }
-                }
-                let from = from.evaluate(ctx)?.as_real()?;
-                let to = to.evaluate(ctx)?.as_real()?;
-                if from < to {
-                    Some(ObjectValue::Curve { from, to })
-                } else {
-                    None
-                }
+                let position = Expr::Vector {
+                    x: Box::new(Expr::Variable(variable.clone())),
+                    y: Box::new(expression.clone()),
+                    z: Box::new(Expr::Constant(Value::Real(0.0))),
+                };
+                curve_shape(variable, position, from, to, ctx)
             }
             Construction::Curve {
-                position, from, to, ..
-            } => {
-                for dep in position.dependencies() {
-                    if !(ctx.objects.contains_key(&dep)) {
-                        return None;
-                    }
-                }
-                let from = from.evaluate(ctx)?.as_real()?;
-                let to = to.evaluate(ctx)?.as_real()?;
-                if from < to {
-                    Some(ObjectValue::Curve { from, to })
-                } else {
-                    None
-                }
-            }
+                variable,
+                position,
+                from,
+                to,
+            } => curve_shape(variable, position.clone(), from, to, ctx),
             Construction::Camera { center, extent } => {
                 let center = center.evaluate(ctx)?.as_vector()?;
                 let extent = extent.evaluate(ctx)?.as_real()?;
@@ -372,9 +376,35 @@ impl ObjectValue {
                 | Property::Radius
                 | Property::Parameter => None,
             },
-            ObjectValue::Curve { .. } => None,
+            ObjectValue::Curve(_) => None,
         }
     }
+}
+
+fn curve_shape(
+    variable: &str,
+    position: Expr,
+    from: &Expr,
+    to: &Expr,
+    ctx: &EvalContext,
+) -> Option<ObjectValue> {
+    if position
+        .dependencies()
+        .iter()
+        .any(|dependency| !ctx.objects.contains_key(dependency))
+    {
+        return None;
+    }
+    let from = from.evaluate(ctx)?.as_real()?;
+    let to = to.evaluate(ctx)?.as_real()?;
+    (from < to).then(|| {
+        ObjectValue::Curve(CurveShape {
+            from,
+            to,
+            variable: variable.to_string(),
+            position,
+        })
+    })
 }
 
 #[cfg(test)]

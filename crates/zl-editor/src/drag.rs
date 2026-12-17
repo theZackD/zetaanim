@@ -1,13 +1,13 @@
 use crate::alert;
 use crate::document::Document;
 use crate::language::Language;
+use crate::overlay::SNAP_DISTANCE;
 use crate::panels::viewport::Placement;
-use crate::rounding::round_to;
+use crate::rounding::{round_parameter, round_to};
 use std::collections::BTreeSet;
-use std::f64::consts::TAU;
 use zl_scene::{
-    Command, Construction, DVec2, DVec3, EvaluatedScene, Expr, Object, ObjectId, ObjectValue,
-    Property, Scene, Value,
+    Command, Construction, DVec2, DVec3, EvaluatedScene, Expr, Object, ObjectId, Property, Scene,
+    Value,
 };
 
 #[derive(Clone, PartialEq, Debug)]
@@ -254,25 +254,11 @@ fn slide(
     pointer: DVec2,
     point_size: f64,
 ) -> Option<f64> {
-    let projected = scene.project_on(evaluated, object, pointer)?;
-    let camera = scene.camera(evaluated);
-    let canvas = scene.canvas();
-    let (parameter, scale) = match evaluated.values.get(&object)? {
-        ObjectValue::Segment { start, end } => {
-            let a = camera.to_canvas(*start, &canvas)?;
-            let b = camera.to_canvas(*end, &canvas)?;
-            (projected, a.distance(b))
-        }
-        ObjectValue::Circle { radius, .. } => {
-            let turns = ((previous - projected) / TAU).round();
-            (projected + TAU * turns, radius * camera.scale()?)
-        }
-        ObjectValue::Number(_)
-        | ObjectValue::Point(_)
-        | ObjectValue::Curve { .. }
-        | ObjectValue::Camera { .. } => return None,
-    };
-    Some(round_to(parameter, point_size / scale))
+    let tolerance = SNAP_DISTANCE * point_size;
+    let projected = scene.project_on(evaluated, object, pointer, previous, tolerance)?;
+    Some(round_parameter(
+        scene, evaluated, object, projected, point_size,
+    ))
 }
 
 fn replace(scene: &Scene, id: ObjectId, construction: Construction) -> Option<Command> {

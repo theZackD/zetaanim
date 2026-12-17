@@ -5,10 +5,11 @@ use zl_scene::{Camera, Canvas, DVec2, EvaluatedScene, ObjectId, ObjectValue, Sce
 
 pub const SNAP_DISTANCE: f64 = 8.0;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Outline {
     Point { center: DVec2, radius: f64 },
     Line { line: Line, width: f64 },
+    Curve { pieces: Vec<Vec<DVec2>>, width: f64 },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -39,7 +40,11 @@ impl Outline {
                 line: Line::of(value, camera, &canvas)?,
                 width: style.width,
             }),
-            ObjectValue::Number(_) | ObjectValue::Curve { .. } | ObjectValue::Camera { .. } => None,
+            ObjectValue::Curve(_) => Some(Outline::Curve {
+                pieces: scene.traced(evaluated, id)?,
+                width: style.width,
+            }),
+            ObjectValue::Number(_) | ObjectValue::Camera { .. } => None,
         }
     }
 }
@@ -57,24 +62,8 @@ impl Line {
             }),
             ObjectValue::Number(_)
             | ObjectValue::Point(_)
-            | ObjectValue::Curve { .. }
+            | ObjectValue::Curve(_)
             | ObjectValue::Camera { .. } => None,
-        }
-    }
-
-    pub fn scale(self) -> f64 {
-        match self {
-            Line::Segment { start, end } => start.distance(end),
-            Line::Circle { radius, .. } => radius,
-        }
-    }
-
-    pub fn at(self, parameter: f64) -> DVec2 {
-        match self {
-            Line::Segment { start, end } => start + (end - start) * parameter,
-            Line::Circle { center, radius } => {
-                center + radius * DVec2::new(parameter.cos(), -parameter.sin())
-            }
         }
     }
 }
@@ -94,6 +83,7 @@ pub fn hover(
             );
         }
         Outline::Line { line, .. } => stroke(painter, line, placement, style.highlight),
+        Outline::Curve { pieces, .. } => polyline(painter, &pieces, placement, style.highlight),
     }
 }
 
@@ -120,6 +110,27 @@ pub fn halo(
                 egui::Stroke::new(width, style.selected),
             );
         }
+        Outline::Curve { pieces, width } => {
+            let width = (width / placement.point_size()) as f32 + 2.0 * style.highlight_gap;
+            polyline(
+                painter,
+                &pieces,
+                placement,
+                egui::Stroke::new(width, style.selected),
+            );
+        }
+    }
+}
+
+fn polyline(
+    painter: &egui::Painter,
+    pieces: &[Vec<DVec2>],
+    placement: Placement,
+    stroke: egui::Stroke,
+) {
+    for piece in pieces {
+        let points = piece.iter().map(|pixel| placement.screen(*pixel)).collect();
+        painter.add(egui::Shape::line(points, stroke));
     }
 }
 

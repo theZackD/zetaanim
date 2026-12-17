@@ -269,13 +269,26 @@ fn a_click_on_a_line_places_a_point_on_it() {
 
 #[test]
 fn the_parameter_is_rounded_to_less_than_half_a_screen_point() {
-    let segment = overlay::Line::Segment {
-        start: DVec2::new(0.0, 0.0),
-        end: DVec2::new(270.0, 0.0),
-    };
+    let mut scene = Scene::new();
+    let at = |x: f64| Expr::Constant(Value::Vector(DVec3::new(x, 0.0, 0.0)));
+    let s = scene.add(Object {
+        name: "[AB]".to_string(),
+        origin: Origin::Mouse,
+        construction: Construction::Segment {
+            start: at(0.0),
+            end: at(2.0),
+        },
+        style: ObjectStyle::default(),
+    });
+    let evaluated = scene.evaluate(0.0);
     let point_size = 2.5;
-    let parameter = round_to(0.123456, point_size / segment.scale());
+    let parameter = round_parameter(&scene, &evaluated, s, 0.123456, point_size);
     assert_eq!(parameter, 0.123);
-    let moved = segment.at(parameter).distance(segment.at(0.123456));
+    let camera = scene.camera(&evaluated);
+    let pixel = |t: f64| {
+        let position = scene.point_on(&evaluated, s, t).unwrap();
+        camera.to_canvas(position, &scene.canvas()).unwrap()
+    };
+    let moved = pixel(parameter).distance(pixel(0.123456));
     assert!(moved < 0.5 * point_size, "{moved}");
 }

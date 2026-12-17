@@ -106,7 +106,7 @@ pub fn tusi_scene(tusi: &Tusi) -> Scene {
         ));
     }
     let outer = scene.add(object(
-        "outer circle",
+        "Gamma",
         Construction::Circle {
             center: vector(0.0, 0.0, 0.0),
             radius: real(OUTER_RADIUS),
@@ -115,7 +115,7 @@ pub fn tusi_scene(tusi: &Tusi) -> Scene {
     ));
     let (center_x, center_y) = inner_center(value(theta));
     let inner = scene.add(object(
-        "inner circle",
+        "gamma",
         Construction::Circle {
             center: vector_of(center_x, center_y),
             radius: real(INNER_RADIUS),
@@ -128,7 +128,7 @@ pub fn tusi_scene(tusi: &Tusi) -> Scene {
         let offset = f64::from(index) * spacing;
         let (trace_x, trace_y) = rolling_point(variable("s"), offset, tusi.point_distance);
         scene.add(object(
-            &format!("trace {}", index + 1),
+            &format!("trace_{}", index + 1),
             Construction::Curve {
                 variable: "s".to_string(),
                 position: vector_of(trace_x, trace_y),
@@ -142,7 +142,7 @@ pub fn tusi_scene(tusi: &Tusi) -> Scene {
         let offset = f64::from(index) * spacing;
         let (point_x, point_y) = rolling_point(value(theta), offset, tusi.point_distance);
         scene.add(point_at(
-            &format!("point {}", index + 1),
+            &format!("P_{}", index + 1),
             point_x,
             point_y,
             ObjectStyle {

@@ -3,7 +3,7 @@ use crate::document::Document;
 use crate::language::Language;
 use crate::overlay::{self, Outline, SNAP_DISTANCE};
 use crate::panels::viewport::{Placement, View};
-use crate::rounding::round_to;
+use crate::rounding::{round_parameter, round_to};
 use crate::theme::ViewportStyle;
 use crate::tools::Tool;
 use eframe::egui;
@@ -88,18 +88,15 @@ fn hover_line(
     let tolerance = SNAP_DISTANCE * placement.point_size();
     let (object, parameter) = scene.nearest_line(evaluated, pixel, tolerance)?;
     let outline = Outline::of(scene, evaluated, camera, object)?;
-    let Outline::Line { line, .. } = outline else {
-        return None;
-    };
-    let parameter = round_to(parameter, placement.point_size() / line.scale());
+    let parameter = round_parameter(scene, evaluated, object, parameter, placement.point_size());
+    let spot = camera.to_canvas(
+        scene.point_on(evaluated, object, parameter)?,
+        &scene.canvas(),
+    )?;
     let painter = ui.painter();
     overlay::hover(painter, outline, placement, style);
     let dot = (ObjectStyle::default().point_radius / placement.point_size()) as f32;
-    painter.circle_filled(
-        placement.screen(line.at(parameter)),
-        dot,
-        style.highlight.color,
-    );
+    painter.circle_filled(placement.screen(spot), dot, style.highlight.color);
     view.response
         .clicked()
         .then_some(LineClick { object, parameter })

@@ -2,6 +2,7 @@ use crate::alert;
 use crate::document::Document;
 use crate::drag;
 use crate::language::Language;
+use crate::names::{name_job, plain_name};
 use crate::overlay::{self, Outline, SNAP_DISTANCE};
 use crate::panels::viewport::{Placement, View};
 use crate::theme::ViewportStyle;
@@ -11,13 +12,14 @@ use std::collections::BTreeSet;
 use zl_scene::{DVec2, ObjectId, Reorder};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Click {
-    target: Option<ObjectId>,
-    shift: bool,
+pub struct Click {
+    pub target: Option<ObjectId>,
+    pub shift: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Action {
+    Rename,
     Reorder(Reorder),
     Delete,
 }
@@ -45,19 +47,38 @@ pub fn show(ui: &egui::Ui, document: &Document, view: &View, style: &ViewportSty
     }
 }
 
+pub fn show_hovered(
+    ui: &egui::Ui,
+    document: &Document,
+    view: &View,
+    style: &ViewportStyle,
+    id: ObjectId,
+) {
+    let Some(evaluated) = document
+        .viewport
+        .evaluation(document.playback.time(), document.history.revision())
+    else {
+        return;
+    };
+    let scene = document.history.scene();
+    if let Some(outline) = Outline::of(scene, evaluated, scene.camera(evaluated), id) {
+        overlay::hover(ui.painter(), outline, view.placement, style);
+    }
+}
+
 pub fn interact(
     ui: &egui::Ui,
     document: &mut Document,
     view: &View,
     style: &ViewportStyle,
     language: Language,
-) {
+) -> Option<ObjectId> {
     let shift = ui.input(|i| i.modifiers.shift);
     if moving(ui, document, view, language) {
-        return;
+        return None;
     }
     if marquee(ui, document, view, style, shift) {
-        return;
+        return None;
     }
     let target = pointed(ui, document, view, style, shift, language);
     if view.response.clicked() {
@@ -73,10 +94,12 @@ pub fn interact(
         select_for_menu(document, &candidates);
     }
     match context_menu(document, view, language) {
+        Some(Action::Rename) => return document.selection().first().copied(),
         Some(Action::Reorder(action)) => reorder(document, action, language),
         Some(Action::Delete) => delete(document, language),
         None => {}
     }
+    None
 }
 
 fn select_for_menu(document: &mut Document, candidates: &[ObjectId]) {
@@ -100,6 +123,11 @@ fn context_menu(document: &Document, view: &View, language: Language) -> Option<
     let scene = document.history.scene();
     let mut chosen = None;
     view.response.context_menu(|ui| {
+        let rename = egui::Button::new(language.rename());
+        if ui.add_enabled(ids.len() == 1, rename).clicked() {
+            chosen = Some(Action::Rename);
+        }
+        ui.separator();
         for action in ORDER_ACTIONS {
             let shortcut = ui.ctx().format_shortcut(&tools::reorder_shortcut(action));
             let button = egui::Button::new(language.reorder(action)).shortcut_text(shortcut);
@@ -260,7 +288,7 @@ pub fn delete(document: &mut Document, language: Language) {
         }
     };
     let scene = document.history.scene();
-    let name = |id: &ObjectId| scene.get(*id).map(|object| object.name.clone());
+    let name = |id: &ObjectId| scene.get(*id).map(|object| plain_name(&object.name));
     let selected: Vec<String> = document.selection().iter().filter_map(name).collect();
     let dependents: Vec<String> = removed
         .difference(document.selection())
@@ -304,7 +332,11 @@ fn pointed(
         overlay::hover(ui.painter(), outline, placement, style);
     }
     if let Some(object) = scene.get(target) {
-        let label = format!("{} ({})", object.name, language.kind(&object.construction));
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let format = egui::TextFormat::simple(font, egui::Color32::PLACEHOLDER);
+        let mut label = name_job(&object.name, &format);
+        let kind = format!(" ({})", language.kind(&object.construction));
+        label.append(&kind, 0.0, format);
         let _ = view.response.clone().on_hover_text_at_pointer(label);
     }
     Some(target)
@@ -328,7 +360,7 @@ fn chosen(
     }
 }
 
-fn apply(document: &mut Document, click: Click) {
+pub fn apply(document: &mut Document, click: Click) {
     match (click.target, click.shift) {
         (Some(id), false) => document.select_only(id),
         (Some(id), true) => document.toggle_selected(id),

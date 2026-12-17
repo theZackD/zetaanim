@@ -319,3 +319,32 @@ fn two_value_functions_decide_every_pair_of_kinds() {
         }
     }
 }
+
+#[test]
+fn x_and_y_read_the_coordinates_of_a_point_only() {
+    assert_eq!(BuiltInFn::X.arity(), 1);
+    assert_eq!(call(BuiltInFn::X, &[v(1.5, -2.0, 3.0)]), Some(r(1.5)));
+    assert_eq!(call(BuiltInFn::Y, &[v(1.5, -2.0, 3.0)]), Some(r(-2.0)));
+    for function in [BuiltInFn::X, BuiltInFn::Y] {
+        assert_eq!(call(function, &[r(1.0)]), None);
+        assert_eq!(call(function, &[c(1.0, 2.0)]), None);
+    }
+}
+
+#[test]
+fn every_function_is_listed_once_with_its_own_lowercase_name() {
+    let names: std::collections::BTreeSet<&str> = BuiltInFn::ALL
+        .iter()
+        .map(|function| function.name())
+        .collect();
+    assert_eq!(names.len(), BuiltInFn::ALL.len());
+    for name in names {
+        assert!(
+            name.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
+            "{name}"
+        );
+    }
+    assert_eq!(BuiltInFn::ToComplex.name(), "tocomplex");
+    assert_eq!(BuiltInFn::NthRoot.name(), "nthroot");
+}

@@ -19,6 +19,12 @@ pub fn shape(construction: &Construction) -> Shape {
     }
 }
 
+pub fn draws(scene: &Scene, ids: &BTreeSet<ObjectId>) -> bool {
+    ids.iter()
+        .filter_map(|id| scene.get(*id))
+        .any(|object| shape(&object.construction) != Shape::Hidden)
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Shared<T> {
     Absent,

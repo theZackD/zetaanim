@@ -3,6 +3,7 @@ mod creation;
 mod defects;
 mod deletion;
 mod file;
+mod formula;
 mod names;
 mod pick;
 mod reorder;
@@ -12,6 +13,8 @@ use crate::{
     draw::{Genre, genre, object_primitive},
 };
 pub use creation::Creation;
+pub use formula::{FormulaPiece, formula_text};
+pub use names::{NameError, NamePiece, name_pieces, typed_name};
 pub use reorder::Reorder;
 use std::collections::{BTreeMap, BTreeSet};
 use zl_primitives::Primitive;
@@ -83,6 +86,10 @@ impl Scene {
 
     pub fn get(&self, obj_id: ObjectId) -> Option<&Object> {
         self.objects.get(&obj_id)
+    }
+
+    pub fn draw_order(&self) -> &[ObjectId] {
+        &self.order
     }
 
     pub fn remove(&mut self, obj_id: ObjectId) -> Option<Object> {
@@ -160,7 +167,7 @@ impl Scene {
         let started = self.timeline.started(time);
         for id in order {
             if let Some(obj) = self.objects.get(&id)
-                && let Some(value) = evaluate_object(&obj.construction, id, &started, &ctx)
+                && let Some(value) = evaluate_object(&obj.construction, id, &started, &mut ctx)
             {
                 ctx.objects.insert(id, value);
             }
@@ -176,11 +183,7 @@ impl Scene {
     pub fn primitives(&self, evaluated: &EvaluatedScene) -> Vec<Primitive> {
         let mut primitives: Vec<Primitive> = Vec::new();
         let camera = self.camera(evaluated);
-        let mut ctx = EvalContext {
-            objects: evaluated.values.clone(),
-            variables: Vec::new(),
-            time: evaluated.time,
-        };
+        let mut ctx = context(evaluated);
 
         for id in &self.order {
             if let Some(object) = self.objects.get(id)
@@ -251,11 +254,19 @@ fn index_for(
     0
 }
 
+fn context(evaluated: &EvaluatedScene) -> EvalContext {
+    EvalContext {
+        objects: evaluated.values.clone(),
+        variables: Vec::new(),
+        time: evaluated.time,
+    }
+}
+
 fn evaluate_object(
     construction: &Construction,
     id: ObjectId,
     started: &[(&Animation, f64)],
-    ctx: &EvalContext,
+    ctx: &mut EvalContext,
 ) -> Option<ObjectValue> {
     if !started.iter().any(|(animation, _)| animation.object == id) {
         return construction.evaluate(ctx);

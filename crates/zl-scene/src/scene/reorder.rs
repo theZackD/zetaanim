@@ -13,12 +13,7 @@ pub enum Reorder {
 
 impl Scene {
     pub fn reorder(&self, ids: &[ObjectId], action: Reorder) -> Option<Command> {
-        let mut selected = BTreeSet::new();
-        for id in ids {
-            if self.objects.contains_key(id) {
-                selected.insert(*id);
-            }
-        }
+        let selected = self.known(ids);
         let target = match action {
             Reorder::Front => self.gathered(&selected, false),
             Reorder::Back => self.gathered(&selected, true),
@@ -26,6 +21,26 @@ impl Scene {
             Reorder::Backward => self.backward(&selected),
         };
         moves(&self.order, &target)
+    }
+
+    pub fn arrange(&self, ids: &[ObjectId]) -> Option<Command> {
+        let arranged = self.known(ids);
+        if arranged.len() != ids.len() {
+            return None;
+        }
+        let mut target = self.order.clone();
+        let slots = target.iter_mut().filter(|id| arranged.contains(id));
+        for (slot, id) in slots.zip(ids) {
+            *slot = *id;
+        }
+        moves(&self.order, &target)
+    }
+
+    fn known(&self, ids: &[ObjectId]) -> BTreeSet<ObjectId> {
+        ids.iter()
+            .copied()
+            .filter(|id| self.objects.contains_key(id))
+            .collect()
     }
 
     fn gathered(&self, selected: &BTreeSet<ObjectId>, below: bool) -> Vec<ObjectId> {

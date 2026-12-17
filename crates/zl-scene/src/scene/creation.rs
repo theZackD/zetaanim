@@ -1,4 +1,4 @@
-use super::names::{circle_name, first_free, point_name, segment_name};
+use super::names::{automatic_segment_name, circle_name, first_free, point_name};
 use super::{Scene, index_for};
 use crate::draw::{Genre, genre};
 use crate::{Command, Object, ObjectId};
@@ -36,7 +36,9 @@ impl Creation {
     }
 
     pub fn free_segment_name(&self, start: &str, end: &str) -> String {
-        first_free(&self.taken, |index| segment_name(start, end, index))
+        first_free(&self.taken, |index| {
+            automatic_segment_name(start, end, index)
+        })
     }
 
     pub fn free_circle_name(&self) -> String {

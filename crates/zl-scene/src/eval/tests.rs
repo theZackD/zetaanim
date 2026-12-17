@@ -536,3 +536,41 @@ fn non_finite_time_is_undefined() {
         assert_eq!(Expr::Time.evaluate(&ctx), None, "time {time}");
     }
 }
+
+#[test]
+fn two_pi_and_i_squared_evaluate_from_math_constants() {
+    let pi = Expr::MathConstant(crate::MathConstant::Pi);
+    let i = || Expr::MathConstant(crate::MathConstant::I);
+    let two_pi = Expr::Binary {
+        op: crate::BinaryOp::Mul,
+        left: Box::new(Expr::Constant(Value::Real(2.0))),
+        right: Box::new(pi),
+    };
+    let ctx = EvalContext::default();
+    assert_eq!(
+        two_pi.evaluate(&ctx),
+        Some(Value::Real(std::f64::consts::TAU))
+    );
+    let i_squared = Expr::Binary {
+        op: crate::BinaryOp::Mul,
+        left: Box::new(i()),
+        right: Box::new(i()),
+    };
+    assert_eq!(
+        i_squared.evaluate(&ctx),
+        Some(Value::Complex(Complex::new(-1.0, 0.0)))
+    );
+}
+
+#[test]
+fn x_of_a_point_reads_its_first_coordinate() {
+    let ctx = ctx_with_objects(&[(3, ObjectValue::Point(DVec3::new(2.0, 5.0, 0.0)))]);
+    let x_of = |property| Expr::Call {
+        callee: Callee::BuiltIn(BuiltInFn::X),
+        args: vec![reference(3, property)],
+    };
+    assert_eq!(
+        x_of(Property::Position).evaluate(&ctx),
+        Some(Value::Real(2.0))
+    );
+}

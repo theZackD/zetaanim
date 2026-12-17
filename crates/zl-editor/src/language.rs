@@ -1,9 +1,12 @@
+use crate::fields::Field;
 use crate::file_menu::FileProblem;
 use crate::panels::Panel;
+use crate::panels::scene::Section;
 use crate::restyle::Swatch;
 use crate::tools::Tool;
 use zl_scene::{
-    CanvasFormat, CommandError, Construction, Easing, Expr, LineStyle, Property, Reorder, Value,
+    CanvasFormat, CommandError, Construction, Easing, Expr, LineStyle, NameError, Property,
+    Reorder, Value,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -297,7 +300,7 @@ impl Language {
                 Tool::Point => "Click: place a point",
                 Tool::Segment => "Click: first point, then second point · Esc: cancel",
                 Tool::Circle => "Click: center, then a point on the circle · Esc: cancel",
-                Tool::PointOn => "Click a segment or a circle: place a point on it",
+                Tool::PointOn => "Click a segment, a circle or a curve: place a point on it",
             },
             Language::French => match tool {
                 Tool::Select => {
@@ -306,7 +309,7 @@ impl Language {
                 Tool::Point => "Clic : placer un point",
                 Tool::Segment => "Clic : premier point, puis second point · Échap : annuler",
                 Tool::Circle => "Clic : centre, puis un point du cercle · Échap : annuler",
-                Tool::PointOn => "Clic sur un segment ou un cercle : y placer un point",
+                Tool::PointOn => "Clic sur un segment, un cercle ou une courbe : y placer un point",
             },
         }
     }
@@ -368,6 +371,49 @@ impl Language {
         }
     }
 
+    pub fn section(self, section: Section) -> &'static str {
+        match self {
+            Language::English => match section {
+                Section::Parameters => "Parameters",
+                Section::Cameras => "Camera",
+                Section::Figures => "Figures",
+            },
+            Language::French => match section {
+                Section::Parameters => "Paramètres",
+                Section::Cameras => "Caméra",
+                Section::Figures => "Figures",
+            },
+        }
+    }
+
+    pub fn select_all(self) -> &'static str {
+        match self {
+            Language::English => "Select All",
+            Language::French => "Tout sélectionner",
+        }
+    }
+
+    pub fn depends_on(self, names: &[String]) -> String {
+        match self {
+            Language::English => format!("Depends on {}", self.list(names)),
+            Language::French => format!("Dépend de {}", self.list(names)),
+        }
+    }
+
+    pub fn depends_on_selection(self) -> &'static str {
+        match self {
+            Language::English => "Depends on the selection",
+            Language::French => "Dépend de la sélection",
+        }
+    }
+
+    pub fn no_objects(self) -> &'static str {
+        match self {
+            Language::English => "No objects yet",
+            Language::French => "Aucun objet pour l'instant",
+        }
+    }
+
     pub fn objects_selected(self, count: usize) -> String {
         match self {
             Language::English => format!("{count} objects selected"),
@@ -386,6 +432,45 @@ impl Language {
         match self {
             Language::English | Language::French => "Style",
         }
+    }
+
+    pub fn properties(self) -> &'static str {
+        match self {
+            Language::English => "Properties",
+            Language::French => "Propriétés",
+        }
+    }
+
+    pub fn field(self, field: Field, variable: &str) -> String {
+        let fixed = match self {
+            Language::English => match field {
+                Field::Value => "Value",
+                Field::Position => "Position",
+                Field::Start => "Start",
+                Field::End => "End",
+                Field::Center => "Center",
+                Field::Radius => "Radius",
+                Field::Parameter => "Parameter",
+                Field::Extent => "Extent",
+                Field::Function => return format!("f({variable})"),
+                Field::From => return format!("From {variable} ="),
+                Field::To => return format!("To {variable} ="),
+            },
+            Language::French => match field {
+                Field::Value => "Valeur",
+                Field::Position => "Position",
+                Field::Start => "Début",
+                Field::End => "Fin",
+                Field::Center => "Centre",
+                Field::Radius => "Rayon",
+                Field::Parameter => "Paramètre",
+                Field::Extent => "Étendue",
+                Field::Function => return format!("f({variable})"),
+                Field::From => return format!("De {variable} ="),
+                Field::To => return format!("À {variable} ="),
+            },
+        };
+        fixed.to_string()
     }
 
     pub fn common_style(self) -> &'static str {
@@ -544,6 +629,39 @@ impl Language {
         }
     }
 
+    pub fn rename(self) -> &'static str {
+        match self {
+            Language::English => "Rename",
+            Language::French => "Renommer",
+        }
+    }
+
+    pub fn cannot_rename(self) -> &'static str {
+        match self {
+            Language::English => "The object could not be renamed.",
+            Language::French => "Impossible de renommer l'objet.",
+        }
+    }
+
+    pub fn name_error(self, error: NameError) -> &'static str {
+        match self {
+            Language::English => match error {
+                NameError::Malformed => {
+                    "A name starts with a letter, without spaces: A, A_1, A', alpha, [AB]."
+                }
+                NameError::Reserved => "This word is reserved for formulas.",
+                NameError::Taken => "Another object already has this name.",
+            },
+            Language::French => match error {
+                NameError::Malformed => {
+                    "Un nom commence par une lettre, sans espace : A, A_1, A', alpha, [AB]."
+                }
+                NameError::Reserved => "Ce mot est réservé aux formules.",
+                NameError::Taken => "Un autre objet porte déjà ce nom.",
+            },
+        }
+    }
+
     pub fn cannot_reorder(self) -> &'static str {
         match self {
             Language::English => "The drawing order could not be changed.",
@@ -583,7 +701,9 @@ impl Language {
                 | CommandError::IndexOutOfRange(_)
                 | CommandError::Cycle(_)
                 | CommandError::OrphanReference(_)
-                | CommandError::TooDeep(_) => "An unexpected error occurred.",
+                | CommandError::TooDeep(_)
+                | CommandError::InvalidName(_)
+                | CommandError::NameTaken(_) => "An unexpected error occurred.",
             },
             Language::French => match error {
                 CommandError::IdsExhausted => {
@@ -596,7 +716,9 @@ impl Language {
                 | CommandError::IndexOutOfRange(_)
                 | CommandError::Cycle(_)
                 | CommandError::OrphanReference(_)
-                | CommandError::TooDeep(_) => "Une erreur inattendue s'est produite.",
+                | CommandError::TooDeep(_)
+                | CommandError::InvalidName(_)
+                | CommandError::NameTaken(_) => "Une erreur inattendue s'est produite.",
             },
         }
     }

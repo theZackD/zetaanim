@@ -91,6 +91,18 @@ fn new_objects_take_their_names_one_after_the_other() {
 }
 
 #[test]
+fn a_segment_between_points_named_by_words_is_numbered() {
+    let mut scene = Scene::new();
+    scene.add(point("target"));
+    scene.add(point("nucleus"));
+    let mut creation = scene.creation();
+    assert_eq!(creation.free_segment_name("target", "nucleus"), "s1");
+    assert_eq!(creation.free_segment_name("x axis", "A"), "s1");
+    creation.add(ObjectId(2), point("s1"));
+    assert_eq!(creation.free_segment_name("target", "A"), "s2");
+}
+
+#[test]
 fn a_creation_is_undone_at_once() {
     let mut scene = reordered_scene();
     let before = scene.clone();

@@ -1,4 +1,5 @@
 use super::file::MAX_EXPR_DEPTH;
+use super::names::is_valid_name;
 use crate::{CommandError, ObjectId, Scene};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,6 +14,8 @@ pub(crate) struct Defects {
     cycles: BTreeSet<ObjectId>,
     orphans: BTreeSet<(Holder, ObjectId)>,
     too_deep: BTreeSet<ObjectId>,
+    invalid_names: BTreeSet<(ObjectId, String)>,
+    shared_names: BTreeSet<(ObjectId, String)>,
 }
 
 impl Defects {
@@ -26,6 +29,12 @@ impl Defects {
         if let Some(id) = self.too_deep.difference(&before.too_deep).next() {
             return Some(CommandError::TooDeep(*id));
         }
+        if let Some((id, _)) = self.invalid_names.difference(&before.invalid_names).next() {
+            return Some(CommandError::InvalidName(*id));
+        }
+        if let Some((id, _)) = self.shared_names.difference(&before.shared_names).next() {
+            return Some(CommandError::NameTaken(*id));
+        }
         None
     }
 }
@@ -36,7 +45,29 @@ impl Scene {
             cycles: self.cycle_members(),
             orphans: self.orphan_references(),
             too_deep: self.too_deep_objects(),
+            invalid_names: self.invalid_names(),
+            shared_names: self.shared_names(),
         }
+    }
+
+    fn invalid_names(&self) -> BTreeSet<(ObjectId, String)> {
+        self.objects
+            .iter()
+            .filter(|(_, object)| !is_valid_name(&object.name))
+            .map(|(id, object)| (*id, object.name.clone()))
+            .collect()
+    }
+
+    fn shared_names(&self) -> BTreeSet<(ObjectId, String)> {
+        let mut owners: BTreeMap<&str, Vec<ObjectId>> = BTreeMap::new();
+        for (id, object) in &self.objects {
+            owners.entry(&object.name).or_default().push(*id);
+        }
+        owners
+            .into_iter()
+            .filter(|(_, ids)| ids.len() > 1)
+            .flat_map(|(name, ids)| ids.into_iter().map(move |id| (id, name.to_string())))
+            .collect()
     }
 
     fn cycle_members(&self) -> BTreeSet<ObjectId> {

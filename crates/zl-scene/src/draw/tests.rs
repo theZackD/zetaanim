@@ -1,5 +1,6 @@
 use super::*;
-use crate::{BinaryOp, BuiltInFn, Callee, Expr, ObjectId, Origin, Property};
+use crate::{BinaryOp, BuiltInFn, Callee, Expr, ObjectId, Origin, Property, Value};
+use glam::DVec3;
 
 #[test]
 fn genres_follow_the_placement_rule() {
@@ -114,6 +115,20 @@ fn graph_of(expression: Expr) -> Construction {
         from: constant(0.0),
         to: constant(1.0),
     }
+}
+
+fn shape(construction: &Construction, from: f64, to: f64) -> CurveShape {
+    let Some(ObjectValue::Curve(curve)) = construction.evaluate(&mut EvalContext::default()) else {
+        panic!("{construction:?} is not a curve");
+    };
+    CurveShape { from, to, ..curve }
+}
+
+fn sample_point(construction: &Construction, ctx: &mut EvalContext, t: f64) -> Option<DVec3> {
+    let Some(ObjectValue::Curve(curve)) = construction.evaluate(ctx) else {
+        return None;
+    };
+    curve.point(ctx, t)
 }
 
 fn unit_circle() -> Construction {
@@ -390,13 +405,13 @@ fn jump_does_not_shrink_when_the_interval_is_halved() {
 }
 
 fn sampler<'a>(
-    construction: &'a Construction,
+    curve: &'a CurveShape,
     ctx: &'a mut EvalContext,
     camera: &'a Camera,
     canvas: &'a Canvas,
 ) -> Sampler<'a> {
     Sampler {
-        construction,
+        curve,
         ctx,
         camera,
         canvas,
@@ -407,23 +422,33 @@ fn sampler<'a>(
 }
 
 #[test]
-fn emit_lifts_the_pen_and_drops_single_points() {
-    let (construction, camera, canvas) = (graph_of(x()), Camera::default(), Canvas::default());
+fn emit_keeps_parameters_lifts_the_pen_and_drops_single_points() {
+    let (curve, camera, canvas) = (
+        shape(&graph_of(x()), 0.0, 1.0),
+        Camera::default(),
+        Canvas::default(),
+    );
     let mut ctx = EvalContext::default();
-    let mut sampler = sampler(&construction, &mut ctx, &camera, &canvas);
+    let mut sampler = sampler(&curve, &mut ctx, &camera, &canvas);
     let (a, b, c) = (DVec2::X, DVec2::Y, DVec2::ONE);
-    for point in [Some(a), Some(b), None, Some(c), None, None] {
-        sampler.emit(point);
+    let samples = [Some(a), Some(b), None, Some(c), None, None];
+    for (t, point) in (0..).map(f64::from).zip(samples) {
+        sampler.emit(Sample { t, point });
     }
-    assert_eq!(sampler.pieces, vec![vec![a, b]]);
+    let traced = |t: f64, pixel: DVec2| Traced { t, pixel };
+    assert_eq!(sampler.pieces, vec![vec![traced(0.0, a), traced(1.0, b)]]);
     assert!(sampler.current.is_empty());
 }
 
 #[test]
 fn off_screen_means_beyond_one_edge_and_its_margin() {
-    let (construction, camera, canvas) = (graph_of(x()), Camera::default(), Canvas::default());
+    let (curve, camera, canvas) = (
+        shape(&graph_of(x()), 0.0, 1.0),
+        Camera::default(),
+        Canvas::default(),
+    );
     let mut ctx = EvalContext::default();
-    let sampler = sampler(&construction, &mut ctx, &camera, &canvas);
+    let sampler = sampler(&curve, &mut ctx, &camera, &canvas);
     let p = DVec2::new;
     let cases = [
         (
@@ -490,14 +515,15 @@ fn off_screen_means_beyond_one_edge_and_its_margin() {
 fn pieces_of(construction: &Construction, from: f64, to: f64) -> Vec<Vec<DVec2>> {
     let mut ctx = EvalContext::default();
     sample_pieces(
-        construction,
-        from,
-        to,
+        &shape(construction, from, to),
         &Camera::default(),
         &Canvas::default(),
         &mut ctx,
         2.0,
     )
+    .into_iter()
+    .map(|piece| piece.into_iter().map(|vertex| vertex.pixel).collect())
+    .collect()
 }
 
 fn sub(left: Expr, right: Expr) -> Expr {
@@ -594,14 +620,16 @@ fn hole_inside_a_grid_interval_is_found_and_closed() {
 
 fn worst_gap(construction: &Construction, from: f64, to: f64) -> f64 {
     let pieces = pieces_of(construction, from, to);
+    let curve = shape(construction, from, to);
     let (camera, canvas) = (Camera::default(), Canvas::default());
     let mut ctx = EvalContext::default();
     let mut worst: f64 = 0.0;
     let n = 20_000;
     for i in 0..=n {
         let t = from + (to - from) * f64::from(i) / f64::from(n);
-        let Some(p) =
-            sample_point(construction, &mut ctx, t).and_then(|p| camera.to_canvas(p, &canvas))
+        let Some(p) = curve
+            .point(&mut ctx, t)
+            .and_then(|p| camera.to_canvas(p, &canvas))
         else {
             continue;
         };
@@ -819,9 +847,7 @@ fn nothing_is_sampled_with_an_invalid_camera() {
         ..Camera::default()
     };
     let pieces = sample_pieces(
-        &graph_of(x()),
-        -1.0,
-        1.0,
+        &shape(&graph_of(x()), -1.0, 1.0),
         &broken,
         &Canvas::default(),
         &mut ctx,

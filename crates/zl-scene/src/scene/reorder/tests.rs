@@ -34,7 +34,14 @@ fn four_points() -> (Scene, [ObjectId; 4]) {
 }
 
 fn after(scene: &Scene, ids: &[ObjectId], action: Reorder) -> Option<Vec<ObjectId>> {
-    let command = scene.reorder(ids, action)?;
+    applied(scene, scene.reorder(ids, action)?)
+}
+
+fn arranged(scene: &Scene, ids: &[ObjectId]) -> Option<Vec<ObjectId>> {
+    applied(scene, scene.arrange(ids)?)
+}
+
+fn applied(scene: &Scene, command: Command) -> Option<Vec<ObjectId>> {
     let mut moved = scene.clone();
     let inverse = moved.apply(command).unwrap();
     moved.assert_order_matches_objects();
@@ -130,4 +137,32 @@ fn an_empty_or_unknown_selection_changes_nothing() {
     let (scene, _) = four_points();
     assert_eq!(scene.reorder(&[], Reorder::Front), None);
     assert_eq!(scene.reorder(&[ObjectId(99)], Reorder::Forward), None);
+}
+
+#[test]
+fn arranged_objects_swap_the_places_they_hold() {
+    let (scene, [a, b, c, d]) = four_points();
+    assert_eq!(arranged(&scene, &[d, c, b, a]), Some(vec![d, c, b, a]));
+    assert_eq!(arranged(&scene, &[c, a]), Some(vec![c, b, a, d]));
+    assert_eq!(arranged(&scene, &[a, c]), None);
+    assert_eq!(arranged(&scene, &[]), None);
+}
+
+#[test]
+fn arranging_figures_leaves_hidden_objects_where_they_are() {
+    let mut scene = Scene::new();
+    let a = scene.add(point("A"));
+    let b = scene.add(point("B"));
+    let n = scene.add(number("n"));
+    let forward = scene.reorder(&[n], Reorder::Forward).unwrap();
+    scene.apply(forward).unwrap();
+    assert_eq!(scene.order, vec![a, n, b]);
+    assert_eq!(arranged(&scene, &[b, a]), Some(vec![b, n, a]));
+}
+
+#[test]
+fn arranging_unknown_or_repeated_objects_changes_nothing() {
+    let (scene, [a, b, _, _]) = four_points();
+    assert_eq!(arranged(&scene, &[b, ObjectId(99)]), None);
+    assert_eq!(arranged(&scene, &[b, a, b]), None);
 }

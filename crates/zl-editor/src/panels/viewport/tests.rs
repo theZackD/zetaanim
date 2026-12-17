@@ -54,6 +54,18 @@ fn the_evaluation_is_kept_for_its_instant_and_revision() {
 }
 
 #[test]
+fn a_panel_drawn_before_the_preview_fills_the_same_cache() {
+    let history = History::new(zl_scene::Scene::new());
+    let mut viewport = Viewport::new();
+    let first: *const EvaluatedScene = viewport.evaluated(&history, 2.0);
+    assert!(
+        viewport
+            .evaluation(2.0, 0)
+            .is_some_and(|scene| std::ptr::eq(scene, first))
+    );
+}
+
+#[test]
 fn a_screen_position_beside_the_canvas_still_has_a_canvas_pixel() {
     let placement = placement();
     assert_eq!(placement.pixel(egui::pos2(80.0, 50.0)), None);

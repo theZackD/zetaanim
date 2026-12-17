@@ -108,43 +108,44 @@ fn moving_guide(
 fn circle_and_sine_guides(scene: &mut Scene) {
     guide(
         scene,
-        "horizontal diameter",
+        "diameter_h",
         (CENTER_X - REACH, CENTER_Y),
         (CENTER_X + REACH, CENTER_Y),
     );
     guide(
         scene,
-        "vertical diameter",
+        "diameter_v",
         (CENTER_X, CENTER_Y - RADIUS - 0.15),
         (CENTER_X, CENTER_Y + REACH),
     );
     guide(
         scene,
-        "sine time axis",
+        "sineaxis_t",
         (SINE_START, CENTER_Y),
         (SINE_START + length() + TAIL, CENTER_Y),
     );
     guide(
         scene,
-        "sine value axis",
+        "sineaxis_v",
         (SINE_START, CENTER_Y - REACH),
         (SINE_START, CENTER_Y + REACH),
     );
-    for k in 1..=(4.0 * TURNS) as u32 {
+    let count = (4.0 * TURNS) as u32;
+    for k in 1..=count {
         let x = SINE_START + STRETCH * f64::from(k) * FRAC_PI_2;
         let tick = tick_length(k);
         guide(
             scene,
-            "sine tick",
+            &format!("sinetick_{k}"),
             (x, CENTER_Y - tick),
             (x, CENTER_Y + tick),
         );
     }
-    for (offset, tick) in value_ticks() {
+    for (number, (offset, tick)) in (count + 1..).zip(value_ticks()) {
         let y = CENTER_Y + offset;
         guide(
             scene,
-            "sine tick",
+            &format!("sinetick_{number}"),
             (SINE_START - tick, y),
             (SINE_START + tick, y),
         );
@@ -155,24 +156,21 @@ fn cosine_guides(scene: &mut Scene, merge: ObjectId) {
     moving_guide(
         scene,
         merge,
-        "cosine time axis",
+        "cosineaxis_t",
         (0.0, 0.0),
         (0.0, -(length() + TAIL)),
     );
-    moving_guide(
-        scene,
-        merge,
-        "cosine value axis",
-        (-REACH, 0.0),
-        (REACH, 0.0),
-    );
-    for k in 1..=(4.0 * TURNS) as u32 {
+    moving_guide(scene, merge, "cosineaxis_v", (-REACH, 0.0), (REACH, 0.0));
+    let count = (4.0 * TURNS) as u32;
+    for k in 1..=count {
         let v = -STRETCH * f64::from(k) * FRAC_PI_2;
         let tick = tick_length(k);
-        moving_guide(scene, merge, "cosine tick", (-tick, v), (tick, v));
+        let name = format!("cosinetick_{k}");
+        moving_guide(scene, merge, &name, (-tick, v), (tick, v));
     }
-    for (u, tick) in value_ticks() {
-        moving_guide(scene, merge, "cosine tick", (u, -tick), (u, tick));
+    for (number, (u, tick)) in (count + 1..).zip(value_ticks()) {
+        let name = format!("cosinetick_{number}");
+        moving_guide(scene, merge, &name, (u, -tick), (u, tick));
     }
 }
 
@@ -315,21 +313,26 @@ pub fn demo_scene() -> Scene {
         colored(ORANGE, LineStyle::Solid),
     ));
     let sine_point = scene.add(point_at(
-        "sine head",
+        "Q",
         sine_head(),
         p_y(),
         colored(GREEN, LineStyle::Solid),
     ));
     let (head_x, head_y) = cosine_head();
     scene.add(point_at(
-        "cosine head",
+        "R",
         head_x,
         head_y,
         colored(PURPLE, LineStyle::Solid),
     ));
-    scene.add(segment("CP", center, p, colored(ORANGE, LineStyle::Solid)));
     scene.add(segment(
-        "sine projection",
+        "[CP]",
+        center,
+        p,
+        colored(ORANGE, LineStyle::Solid),
+    ));
+    scene.add(segment(
+        "[PQ]",
         p,
         sine_point,
         colored(GRAY, LineStyle::Dashed),
@@ -337,7 +340,7 @@ pub fn demo_scene() -> Scene {
     let (head_x, head_y) = cosine_head();
     let (end_x, end_y) = cosine_head();
     scene.add(object(
-        "cosine projection",
+        "[PR]",
         Construction::Segment {
             start: vector_of(
                 add(p_x(), mul(value(merge), sub(head_x, p_x()))),

@@ -12,6 +12,92 @@ type RealFn = fn(f64) -> f64;
 type ComplexFn = fn(Complex<f64>) -> Complex<f64>;
 
 impl BuiltInFn {
+    pub const ALL: [BuiltInFn; 39] = [
+        BuiltInFn::Sin,
+        BuiltInFn::Cos,
+        BuiltInFn::Tan,
+        BuiltInFn::Sqrt,
+        BuiltInFn::Exp,
+        BuiltInFn::Ln,
+        BuiltInFn::Abs,
+        BuiltInFn::Asin,
+        BuiltInFn::Acos,
+        BuiltInFn::Atan,
+        BuiltInFn::Atan2,
+        BuiltInFn::Sinh,
+        BuiltInFn::Cosh,
+        BuiltInFn::Tanh,
+        BuiltInFn::Log10,
+        BuiltInFn::Log,
+        BuiltInFn::Cbrt,
+        BuiltInFn::NthRoot,
+        BuiltInFn::Re,
+        BuiltInFn::Im,
+        BuiltInFn::Arg,
+        BuiltInFn::Conj,
+        BuiltInFn::ToComplex,
+        BuiltInFn::ToPoint,
+        BuiltInFn::X,
+        BuiltInFn::Y,
+        BuiltInFn::Dot,
+        BuiltInFn::Cross,
+        BuiltInFn::Norm,
+        BuiltInFn::Floor,
+        BuiltInFn::Ceil,
+        BuiltInFn::Round,
+        BuiltInFn::Sign,
+        BuiltInFn::Min,
+        BuiltInFn::Max,
+        BuiltInFn::Chop,
+        BuiltInFn::Factorial,
+        BuiltInFn::Mod,
+        BuiltInFn::Binomial,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BuiltInFn::Sin => "sin",
+            BuiltInFn::Cos => "cos",
+            BuiltInFn::Tan => "tan",
+            BuiltInFn::Sqrt => "sqrt",
+            BuiltInFn::Exp => "exp",
+            BuiltInFn::Ln => "ln",
+            BuiltInFn::Abs => "abs",
+            BuiltInFn::Asin => "asin",
+            BuiltInFn::Acos => "acos",
+            BuiltInFn::Atan => "atan",
+            BuiltInFn::Atan2 => "atan2",
+            BuiltInFn::Sinh => "sinh",
+            BuiltInFn::Cosh => "cosh",
+            BuiltInFn::Tanh => "tanh",
+            BuiltInFn::Log10 => "log10",
+            BuiltInFn::Log => "log",
+            BuiltInFn::Cbrt => "cbrt",
+            BuiltInFn::NthRoot => "nthroot",
+            BuiltInFn::Re => "re",
+            BuiltInFn::Im => "im",
+            BuiltInFn::Arg => "arg",
+            BuiltInFn::Conj => "conj",
+            BuiltInFn::ToComplex => "tocomplex",
+            BuiltInFn::ToPoint => "topoint",
+            BuiltInFn::X => "x",
+            BuiltInFn::Y => "y",
+            BuiltInFn::Dot => "dot",
+            BuiltInFn::Cross => "cross",
+            BuiltInFn::Norm => "norm",
+            BuiltInFn::Floor => "floor",
+            BuiltInFn::Ceil => "ceil",
+            BuiltInFn::Round => "round",
+            BuiltInFn::Sign => "sign",
+            BuiltInFn::Min => "min",
+            BuiltInFn::Max => "max",
+            BuiltInFn::Chop => "chop",
+            BuiltInFn::Factorial => "factorial",
+            BuiltInFn::Mod => "mod",
+            BuiltInFn::Binomial => "binomial",
+        }
+    }
+
     pub fn arity(&self) -> usize {
         match self {
             BuiltInFn::Atan2
@@ -44,6 +130,8 @@ impl BuiltInFn {
             | BuiltInFn::Conj
             | BuiltInFn::ToComplex
             | BuiltInFn::ToPoint
+            | BuiltInFn::X
+            | BuiltInFn::Y
             | BuiltInFn::Norm
             | BuiltInFn::Floor
             | BuiltInFn::Ceil
@@ -116,6 +204,14 @@ impl BuiltInFn {
                 Value::Real(x) => Some(Value::Vector(DVec3::new(*x, 0.0, 0.0))),
                 Value::Complex(z) => Some(Value::Vector(DVec3::new(z.re, z.im, 0.0))),
                 Value::Vector(v) => Some(Value::Vector(*v)),
+            },
+            BuiltInFn::X => match a {
+                Value::Vector(v) => Some(Value::Real(v.x)),
+                Value::Real(_) | Value::Complex(_) => None,
+            },
+            BuiltInFn::Y => match a {
+                Value::Vector(v) => Some(Value::Real(v.y)),
+                Value::Real(_) | Value::Complex(_) => None,
             },
             BuiltInFn::Dot => match (a, &args[1]) {
                 (Value::Vector(u), Value::Vector(v)) => Some(Value::Real(u.dot(*v))),

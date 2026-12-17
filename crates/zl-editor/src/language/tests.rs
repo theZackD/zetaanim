@@ -270,7 +270,7 @@ fn the_point_on_an_object_tool_is_named_in_each_language() {
     assert_eq!(Language::English.tool(Tool::PointOn), "Point on object");
     assert_eq!(
         Language::French.tool_help(Tool::PointOn),
-        "Clic sur un segment ou un cercle : y placer un point"
+        "Clic sur un segment, un cercle ou une courbe : y placer un point"
     );
 }
 
@@ -360,4 +360,46 @@ fn style_settings_follow_the_language() {
     assert_eq!(Language::English.line_style(LineStyle::Dotted), "Dotted");
     assert_eq!(Language::French.swatch(Swatch::Purple), "Violet");
     assert_eq!(Language::French.mixed(), "mixte");
+}
+
+#[test]
+fn scene_panel_follows_the_language() {
+    assert_eq!(Language::French.section(Section::Parameters), "Paramètres");
+    assert_eq!(Language::English.section(Section::Cameras), "Camera");
+    assert_eq!(Language::French.section(Section::Figures), "Figures");
+    assert_eq!(Language::French.select_all(), "Tout sélectionner");
+    assert_eq!(Language::English.no_objects(), "No objects yet");
+    let names = ["A".to_string(), "B".to_string()];
+    assert_eq!(Language::French.depends_on(&names), "Dépend de A et B");
+    assert_eq!(Language::English.depends_on(&names[..1]), "Depends on A");
+    assert_eq!(
+        Language::French.depends_on_selection(),
+        "Dépend de la sélection"
+    );
+}
+
+#[test]
+fn every_name_error_has_its_own_message_in_each_language() {
+    use zl_scene::NameError;
+    for language in [Language::English, Language::French] {
+        let messages: std::collections::BTreeSet<&str> =
+            [NameError::Malformed, NameError::Reserved, NameError::Taken]
+                .into_iter()
+                .map(|error| language.name_error(error))
+                .collect();
+        assert_eq!(messages.len(), 3);
+    }
+    assert_eq!(
+        Language::French.name_error(NameError::Taken),
+        "Un autre objet porte déjà ce nom."
+    );
+}
+
+#[test]
+fn field_labels_name_the_bound_variable_of_graphs_and_curves() {
+    assert_eq!(Language::French.field(Field::Radius, ""), "Rayon");
+    assert_eq!(Language::English.field(Field::Value, ""), "Value");
+    assert_eq!(Language::French.field(Field::Function, "x"), "f(x)");
+    assert_eq!(Language::French.field(Field::From, "s"), "De s =");
+    assert_eq!(Language::English.field(Field::To, "θ"), "To θ =");
 }

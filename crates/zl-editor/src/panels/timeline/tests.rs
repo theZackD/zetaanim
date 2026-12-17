@@ -35,15 +35,14 @@ fn chips_mention_the_delay_only_when_there_is_one() {
         delay: 0.0,
         easing: Easing::Smooth,
     };
-    let scene = Scene::new();
     assert_eq!(
-        chip_text(&animation, &scene, Language::French),
-        "? · rayon → 1 · 2 s · Doux"
+        chip_detail(&animation, Language::French),
+        " · rayon → 1 · 2 s · Doux"
     );
     animation.delay = 0.5;
     assert_eq!(
-        chip_text(&animation, &scene, Language::French),
-        "? · rayon → 1 · 2 s · après 0,5 s · Doux"
+        chip_detail(&animation, Language::French),
+        " · rayon → 1 · 2 s · après 0,5 s · Doux"
     );
 }
 
@@ -58,8 +57,8 @@ fn chips_follow_the_language() {
         easing: Easing::Smooth,
     };
     assert_eq!(
-        chip_text(&animation, &Scene::new(), Language::English),
-        "? · radius → 1.5 · 2 s · after 0.5 s · Smooth"
+        chip_detail(&animation, Language::English),
+        " · radius → 1.5 · 2 s · after 0.5 s · Smooth"
     );
 }
 
@@ -75,10 +74,9 @@ fn chips_show_the_values_the_engine_plays() {
             wiggles: f64::INFINITY,
         },
     };
-    let scene = Scene::new();
     assert_eq!(
-        chip_text(&animation, &scene, Language::French),
-        "? · rayon → 1 · 0 s · Tremblement (0 fois)"
+        chip_detail(&animation, Language::French),
+        " · rayon → 1 · 0 s · Tremblement (0 fois)"
     );
     let huge = Animation {
         duration: 1e300,
@@ -87,8 +85,8 @@ fn chips_show_the_values_the_engine_plays() {
         ..animation
     };
     assert_eq!(
-        chip_text(&huge, &scene, Language::French),
-        "? · rayon → 1 · 86400 s · après 86400 s · Aller-retour avec pause (0 %)"
+        chip_detail(&huge, Language::French),
+        " · rayon → 1 · 86400 s · après 86400 s · Aller-retour avec pause (0 %)"
     );
 }
 

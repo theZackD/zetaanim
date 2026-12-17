@@ -99,6 +99,8 @@ pub enum CommandError {
     Cycle(ObjectId),
     OrphanReference(ObjectId),
     TooDeep(ObjectId),
+    InvalidName(ObjectId),
+    NameTaken(ObjectId),
 }
 
 #[cfg(test)]

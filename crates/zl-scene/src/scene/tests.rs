@@ -666,10 +666,10 @@ fn graph_waits_for_the_objects_it_uses() {
     let evaluated = scene.evaluate(0.0);
     assert!(evaluated.blocked.is_empty());
     assert_eq!(defined(&evaluated), ids(&[0, 1, 2]));
-    assert_eq!(
-        evaluated.values[&ObjectId(0)],
-        ObjectValue::Curve { from: 0.0, to: 5.0 }
-    );
+    let ObjectValue::Curve(curve) = &evaluated.values[&ObjectId(0)] else {
+        panic!("the graph has a curve shape");
+    };
+    assert_eq!((curve.from, curve.to), (0.0, 5.0));
 }
 
 #[test]
@@ -768,6 +768,15 @@ fn placement_reads_the_list_as_it_was_reordered() {
     assert_eq!(scene.order, vec![p, q, s, t]);
     let d = scene.add(filled_disk());
     assert_eq!(scene.order, vec![d, p, q, s, t]);
+}
+
+#[test]
+fn the_draw_order_is_read_from_back_to_front() {
+    let mut scene = Scene::new();
+    let p = scene.add(point("P", 0.0, 0.0));
+    let s = scene.add(segment_between((0.0, 0.0), (1.0, 1.0)));
+    let n = scene.add(number_of("n", real(1.0)));
+    assert_eq!(scene.draw_order(), [n, s, p]);
 }
 
 #[test]
@@ -2012,6 +2021,24 @@ fn a_point_on_a_segment_slides_when_its_parameter_is_animated() {
     assert_eq!(
         point_value(&scene.evaluate(1.0), p.0),
         DVec3::new(4.0, 0.0, 0.0)
+    );
+}
+
+#[test]
+fn a_point_on_a_graph_slides_along_it_when_its_parameter_is_animated() {
+    let mut scene = Scene::new();
+    let squared = binary(BinaryOp::Pow, variable_x(), real(2.0));
+    let graph = scene.add(graph_object("f", squared, 0.0, 2.0));
+    let p = scene.add(point_on_object(graph, 0.0));
+    scene.add_step(parameter_animation(p, Easing::Linear));
+    assert_eq!(point_value(&scene.evaluate(0.0), p.0), DVec3::ZERO);
+    assert_eq!(
+        point_value(&scene.evaluate(0.5), p.0),
+        DVec3::new(0.5, 0.25, 0.0)
+    );
+    assert_eq!(
+        point_value(&scene.evaluate(1.0), p.0),
+        DVec3::new(1.0, 1.0, 0.0)
     );
 }
 

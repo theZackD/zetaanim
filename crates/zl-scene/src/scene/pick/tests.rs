@@ -1,7 +1,9 @@
 use super::*;
-use crate::{Command, Construction, Expr, Object, ObjectStyle, Origin, Value};
+use crate::{
+    BinaryOp, BuiltInFn, Callee, Command, Construction, Expr, Object, ObjectStyle, Origin, Value,
+};
 use glam::DVec3;
-use std::f64::consts::{FRAC_PI_2, PI};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use zl_primitives::Color;
 
 fn object(construction: Construction) -> Object {
@@ -225,15 +227,9 @@ fn between_equally_near_lines_the_highest_in_the_draw_order_wins() {
 }
 
 #[test]
-fn points_and_curves_are_not_lines_to_target() {
+fn a_point_is_not_a_line_to_target() {
     let mut scene = Scene::new();
     scene.add(point(0.0, 0.0));
-    scene.add(object(Construction::Graph {
-        variable: "x".to_string(),
-        expression: Expr::Variable("x".to_string()),
-        from: Expr::Constant(Value::Real(-1.0)),
-        to: Expr::Constant(Value::Real(1.0)),
-    }));
     assert_eq!(line(&scene, 960.0, 540.0, 10.0), None);
 }
 
@@ -390,11 +386,203 @@ fn the_pointer_is_projected_on_a_given_object() {
     let c = scene.add(object(circle(1.0)));
     let p = scene.add(point(0.0, 0.0));
     let evaluated = scene.evaluate(0.0);
-    let on = |id: ObjectId, x: f64, y: f64| scene.project_on(&evaluated, id, DVec2::new(x, y));
+    let on = |id: ObjectId, x: f64, y: f64| {
+        scene.project_on(&evaluated, id, DVec2::new(x, y), 0.0, 10.0)
+    };
     assert_eq!(on(s, 1095.0, 900.0), Some(0.5));
     assert_eq!(on(s, 2000.0, 540.0), Some(1.0));
     let up = on(c, 960.0, 100.0).unwrap();
     assert!((up - FRAC_PI_2).abs() < 1e-12, "{up}");
     assert_eq!(on(p, 960.0, 540.0), None);
     assert_eq!(on(ObjectId(99), 960.0, 540.0), None);
+}
+
+fn real(x: f64) -> Expr {
+    Expr::Constant(Value::Real(x))
+}
+
+fn variable(name: &str) -> Expr {
+    Expr::Variable(name.to_string())
+}
+
+fn times(left: Expr, right: Expr) -> Expr {
+    Expr::Binary {
+        op: BinaryOp::Mul,
+        left: Box::new(left),
+        right: Box::new(right),
+    }
+}
+
+fn sin(arg: Expr) -> Expr {
+    Expr::Call {
+        callee: Callee::BuiltIn(BuiltInFn::Sin),
+        args: vec![arg],
+    }
+}
+
+fn graph(expression: Expr, from: f64, to: f64) -> Construction {
+    Construction::Graph {
+        variable: "x".to_string(),
+        expression,
+        from: real(from),
+        to: real(to),
+    }
+}
+
+fn curve(x: Expr, y: Expr, from: f64, to: f64) -> Construction {
+    Construction::Curve {
+        variable: "t".to_string(),
+        position: Expr::Vector {
+            x: Box::new(x),
+            y: Box::new(y),
+            z: Box::new(real(0.0)),
+        },
+        from: real(from),
+        to: real(to),
+    }
+}
+
+fn pixel_of(scene: &Scene, x: f64, y: f64) -> DVec2 {
+    let camera = scene.camera(&scene.evaluate(0.0));
+    camera
+        .to_canvas(DVec3::new(x, y, 0.0), &scene.canvas())
+        .unwrap()
+}
+
+#[test]
+fn a_graph_is_found_by_its_stroke_with_the_abscissa_of_the_nearest_point() {
+    let mut scene = Scene::new();
+    let g = scene.add(object(graph(variable("x"), -2.0, 2.0)));
+    let near = pixel_of(&scene, 1.0, 1.05);
+    let (found, x) = line(&scene, near.x, near.y, 10.0).unwrap();
+    assert_eq!(found, g);
+    assert!((x - 1.025).abs() < 1e-6, "{x}");
+    let far = pixel_of(&scene, 1.0, 2.0);
+    assert_eq!(line(&scene, far.x, far.y, 10.0), None);
+}
+
+#[test]
+fn the_projection_follows_the_curve_and_not_its_chords() {
+    let mut scene = Scene::new();
+    let cube = || times(variable("t"), times(variable("t"), variable("t")));
+    scene.add(object(curve(cube(), cube(), 0.0, 1.5)));
+    let on = pixel_of(&scene, 1.0, 1.0);
+    let (_, t) = line(&scene, on.x, on.y, 10.0).unwrap();
+    assert!((t - 1.0).abs() < 1e-6, "{t}");
+}
+
+#[test]
+fn a_graph_is_selected_like_a_line() {
+    let mut scene = Scene::new();
+    let g = scene.add(object(graph(variable("x"), -2.0, 2.0)));
+    let a = scene.add(point(1.0, 1.0));
+    let evaluated = scene.evaluate(0.0);
+    let at = pixel_of(&scene, 1.0, 1.0);
+    assert_eq!(under(&scene, at.x, at.y), vec![a, g]);
+    assert_eq!(scene.selectable(&evaluated), vec![g, a]);
+    let around = |x: f64, y: f64| {
+        let center = pixel_of(&scene, x, y);
+        inside(
+            &scene,
+            (center.x - 20.0, center.y - 20.0),
+            (center.x + 20.0, center.y + 20.0),
+        )
+    };
+    assert_eq!(around(0.0, 0.0), vec![g]);
+    assert_eq!(around(1.0, -1.0), Vec::<ObjectId>::new());
+}
+
+#[test]
+fn a_curve_that_is_not_drawn_cannot_be_targeted() {
+    let mut scene = Scene::new();
+    let hidden = scene.add(styled(
+        graph(variable("x"), -2.0, 2.0),
+        ObjectStyle {
+            width: 0.0,
+            ..ObjectStyle::default()
+        },
+    ));
+    let off_screen = scene.add(object(graph(variable("x"), 50.0, 60.0)));
+    let evaluated = scene.evaluate(0.0);
+    assert_eq!(line(&scene, 960.0, 540.0, 10.0), None);
+    assert!(!scene.is_selectable(&evaluated, hidden));
+    assert!(!scene.is_selectable(&evaluated, off_screen));
+    assert_eq!(
+        inside(&scene, (0.0, 0.0), (1920.0, 1080.0)),
+        Vec::<ObjectId>::new()
+    );
+}
+
+#[test]
+fn a_point_dragged_through_a_crossing_keeps_its_branch() {
+    let mut scene = Scene::new();
+    let eight = scene.add(object(curve(
+        sin(variable("t")),
+        sin(times(real(2.0), variable("t"))),
+        0.0,
+        TAU,
+    )));
+    let evaluated = scene.evaluate(0.0);
+    let crossing = pixel_of(&scene, 0.0, 0.0);
+    let from = |previous: f64| {
+        scene
+            .project_on(&evaluated, eight, crossing, previous, 10.0)
+            .unwrap()
+    };
+    for (previous, branch) in [(3.0, PI), (0.3, 0.0), (6.0, TAU)] {
+        let t = from(previous);
+        assert!((t - branch).abs() < 1e-6, "from {previous}: {t}");
+    }
+}
+
+#[test]
+fn a_point_dragged_around_a_circle_keeps_its_turn() {
+    let mut scene = Scene::new();
+    let c = scene.add(object(circle(1.0)));
+    let evaluated = scene.evaluate(0.0);
+    let top = pixel_of(&scene, 0.0, 1.0);
+    let from = |previous: f64| {
+        scene
+            .project_on(&evaluated, c, top, previous, 10.0)
+            .unwrap()
+    };
+    assert!((from(2.0 * TAU + 1.4) - (2.0 * TAU + FRAC_PI_2)).abs() < 1e-12);
+    assert!((from(-TAU) - (FRAC_PI_2 - TAU)).abs() < 1e-12);
+}
+
+#[test]
+fn a_point_along_an_object_has_its_position_and_its_scale_in_pixels() {
+    let mut scene = Scene::new();
+    let s = scene.add(object(segment((0.0, 0.0), (2.0, 0.0))));
+    let c = scene.add(object(circle(1.0)));
+    let squared = times(variable("x"), variable("x"));
+    let g = scene.add(object(graph(squared, -2.0, 2.0)));
+    let n = scene.add(object(Construction::Number { value: real(1.0) }));
+    let evaluated = scene.evaluate(0.0);
+    let position = |id: ObjectId, t: f64| scene.point_on(&evaluated, id, t);
+    let scale = |id: ObjectId, t: f64| scene.parameter_scale(&evaluated, id, t).unwrap();
+    assert_eq!(position(s, 0.5), Some(DVec3::new(1.0, 0.0, 0.0)));
+    assert_eq!(scale(s, 0.5), 270.0);
+    let up = position(c, FRAC_PI_2).unwrap();
+    assert!((up - DVec3::new(0.0, 1.0, 0.0)).length() < 1e-12, "{up}");
+    assert_eq!(scale(c, 0.0), 135.0);
+    assert_eq!(position(g, 1.0), Some(DVec3::new(1.0, 1.0, 0.0)));
+    let middle = scale(g, 1.0);
+    assert!((middle - 135.0 * 5f64.sqrt()).abs() < 1e-3, "{middle}");
+    let end = scale(g, 2.0);
+    assert!((end - 135.0 * 17f64.sqrt()).abs() < 1e-2, "{end}");
+    assert_eq!(position(n, 0.0), None);
+    assert_eq!(scene.parameter_scale(&evaluated, n, 0.0), None);
+}
+
+#[test]
+fn only_a_curve_is_traced() {
+    let mut scene = Scene::new();
+    let g = scene.add(object(graph(variable("x"), -2.0, 2.0)));
+    let s = scene.add(object(segment((0.0, 0.0), (2.0, 0.0))));
+    let evaluated = scene.evaluate(0.0);
+    let pieces = scene.traced(&evaluated, g).unwrap();
+    assert_eq!(pieces.len(), 1);
+    assert_eq!(pieces[0].first(), Some(&pixel_of(&scene, -2.0, -2.0)));
+    assert_eq!(scene.traced(&evaluated, s), None);
 }

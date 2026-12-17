@@ -116,7 +116,11 @@ fn finds_a_reference_to_a_later_object_in_every_position() {
     for (position, expr) in cases {
         match &expr {
             Expr::Unary { .. } | Expr::Binary { .. } | Expr::Call { .. } | Expr::Vector { .. } => {}
-            Expr::Constant(_) | Expr::Variable(_) | Expr::Reference { .. } | Expr::Time => {
+            Expr::Constant(_)
+            | Expr::MathConstant(_)
+            | Expr::Variable(_)
+            | Expr::Reference { .. }
+            | Expr::Time => {
                 panic!("{position} has no sub-expression to search")
             }
         }
@@ -190,4 +194,41 @@ fn time_is_not_a_dependency() {
     assert_eq!(Expr::Time.dependencies(), ids(&[]));
     let moving = binary(BinaryOp::Add, Expr::Time, reference(3, Property::Value));
     assert_eq!(moving.dependencies(), ids(&[3]));
+}
+
+#[test]
+fn math_constants_have_a_name_and_a_value() {
+    let names: Vec<&str> = MathConstant::ALL.iter().map(|c| c.name()).collect();
+    assert_eq!(names, ["pi", "e", "i"]);
+    assert_eq!(MathConstant::Pi.value(), Value::Real(std::f64::consts::PI));
+    assert_eq!(MathConstant::E.value(), Value::Real(std::f64::consts::E));
+    assert_eq!(
+        MathConstant::I.value(),
+        Value::Complex(num_complex::Complex::new(0.0, 1.0))
+    );
+}
+
+#[test]
+fn a_math_constant_is_a_leaf_without_dependency() {
+    let pi = Expr::MathConstant(MathConstant::Pi);
+    assert_eq!(pi.dependencies(), ids(&[]));
+    assert_eq!(pi.depth(), 1);
+}
+
+#[test]
+fn every_property_but_the_main_ones_is_read_by_a_function() {
+    let names: Vec<Option<&str>> = Property::ALL.iter().map(|p| p.function_name()).collect();
+    assert_eq!(
+        names,
+        [
+            None,
+            None,
+            Some("start"),
+            Some("end"),
+            Some("center"),
+            Some("radius"),
+            Some("extent"),
+            Some("parameter"),
+        ]
+    );
 }

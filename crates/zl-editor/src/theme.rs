@@ -34,6 +34,18 @@ pub struct Theme {
     swatch_gap: f32,
     swatch_offset: f32,
     swatch_border: Color32,
+    row_height: f32,
+    row_padding: f32,
+    row_gap: f32,
+    glyph_size: f32,
+    glyph_width: f32,
+    small_button: f32,
+    small_icon_size: f32,
+    small_text_size: f32,
+    section_space: f32,
+    section_gap: f32,
+    dependent_dot: f32,
+    insertion_width: f32,
     logo: &'static [u8],
     logo_height: f32,
     text_font: &'static [u8],
@@ -54,6 +66,10 @@ pub struct Theme {
     saved: Color32,
     preview: Color32,
     selection: Color32,
+    selected_row: Color32,
+    selected_kind: Color32,
+    accent_text: Color32,
+    error: Color32,
 }
 
 #[derive(Clone, Copy)]
@@ -104,6 +120,36 @@ pub struct InspectorStyle {
 }
 
 #[derive(Clone, Copy)]
+pub struct SceneStyle {
+    pub head_height: f32,
+    pub head_padding: f32,
+    pub button: f32,
+    pub icon_size: f32,
+    pub icon: Color32,
+    pub hover: Color32,
+    pub line: Color32,
+    pub row_height: f32,
+    pub padding: f32,
+    pub gap: f32,
+    pub glyph: f32,
+    pub glyph_width: f32,
+    pub small_text: f32,
+    pub section_space: f32,
+    pub section_gap: f32,
+    pub panel: Color32,
+    pub text: Color32,
+    pub muted: Color32,
+    pub selected: Color32,
+    pub selected_text: Color32,
+    pub selected_kind: Color32,
+    pub dependent: Color32,
+    pub dot: f32,
+    pub insertion: egui::Stroke,
+    pub invalid: egui::Stroke,
+    pub corner_radius: u8,
+}
+
+#[derive(Clone, Copy)]
 pub struct ViewportStyle {
     pub background: Color32,
     pub margin: f32,
@@ -138,6 +184,18 @@ impl Theme {
             swatch_gap: 7.0,
             swatch_offset: 2.0,
             swatch_border: Color32::from_rgba_unmultiplied(255, 255, 255, 51),
+            row_height: 24.0,
+            row_padding: 14.0,
+            row_gap: 9.0,
+            glyph_size: 14.0,
+            glyph_width: 1.5,
+            small_button: 26.0,
+            small_icon_size: 16.0,
+            small_text_size: 11.0,
+            section_space: 10.0,
+            section_gap: 3.0,
+            dependent_dot: 7.0,
+            insertion_width: 2.0,
             logo: include_bytes!("../assets/classic.png"),
             logo_height: 20.0,
             text_font: include_bytes!("../assets/fonts/SourceSans3-Regular.ttf"),
@@ -162,6 +220,10 @@ impl Theme {
             raised_hover: Color32::from_rgb(58, 58, 58),
             preview: Color32::from_rgb(24, 24, 24),
             selection: Color32::from_rgba_unmultiplied(31, 114, 208, 90),
+            selected_row: Color32::from_rgb(36, 73, 111),
+            selected_kind: Color32::from_rgb(185, 205, 227),
+            accent_text: Color32::from_rgb(90, 162, 238),
+            error: Color32::from_rgb(232, 89, 79),
         }
     }
 
@@ -211,6 +273,37 @@ impl Theme {
             swatch_border: egui::Stroke::new(self.border_width, self.swatch_border),
             selected: egui::Stroke::new(self.active_border_width, self.accent),
             selected_gap: self.swatch_offset,
+            corner_radius: self.corner_radius,
+        }
+    }
+
+    pub fn scene_style(&self) -> SceneStyle {
+        SceneStyle {
+            head_height: self.head_height,
+            head_padding: self.view_margin,
+            button: self.small_button,
+            icon_size: self.small_icon_size,
+            icon: self.text,
+            hover: self.hover,
+            line: self.line,
+            row_height: self.row_height,
+            padding: self.row_padding,
+            gap: self.row_gap,
+            glyph: self.glyph_size,
+            glyph_width: self.glyph_width,
+            small_text: self.small_text_size,
+            section_space: self.section_space,
+            section_gap: self.section_gap,
+            panel: self.panel,
+            text: self.text,
+            muted: self.muted,
+            selected: self.selected_row,
+            selected_text: self.on_accent,
+            selected_kind: self.selected_kind,
+            dependent: self.accent_text,
+            dot: self.dependent_dot,
+            insertion: egui::Stroke::new(self.insertion_width, self.accent),
+            invalid: egui::Stroke::new(self.active_border_width, self.error),
             corner_radius: self.corner_radius,
         }
     }

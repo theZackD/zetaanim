@@ -1,7 +1,9 @@
 use crate::language::Language;
+use crate::names::append_name;
 use crate::playback::Playback;
 use crate::theme::{TimelineStyle, strong_family};
 use eframe::egui;
+use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, Pos2, Rect};
 use zl_scene::{Animation, Scene, Step};
 
@@ -178,18 +180,14 @@ fn transport(
     painter.vline(separator, strip.y_range(), (1.0, style.line));
     let steps = &scene.timeline().steps;
     if let Some(step) = steps.get(current) {
-        let step_text = format!(
-            "{} · {}",
-            language.step_of(current + 1, steps.len()),
-            summary(step, scene, language)
-        );
-        painter.text(
-            egui::pos2(separator + 14.0, middle),
-            egui::Align2::LEFT_CENTER,
-            step_text,
-            egui::FontId::proportional(12.5),
-            style.muted,
-        );
+        let format = TextFormat::simple(egui::FontId::proportional(12.5), style.muted);
+        let mut step_text = LayoutJob::default();
+        let number = format!("{} · ", language.step_of(current + 1, steps.len()));
+        step_text.append(&number, 0.0, format.clone());
+        summary(&mut step_text, step, scene, language, &format);
+        let galley = painter.layout_job(step_text);
+        let top = middle - galley.size().y / 2.0;
+        painter.galley(egui::pos2(separator + 14.0, top), galley, style.muted);
     }
 }
 
@@ -289,8 +287,11 @@ fn draw_step(
         let text_font = egui::FontId::proportional(12.0);
         let mut chip_top = card.top() + 28.0;
         for animation in &step.animations {
-            let chip = chip_text(animation, scene, language);
-            let galley = inside.layout_no_wrap(chip, text_font.clone(), style.text);
+            let format = TextFormat::simple(text_font.clone(), style.text);
+            let mut chip = LayoutJob::default();
+            append_target_name(&mut chip, animation, scene, &format);
+            chip.append(&chip_detail(animation, language), 0.0, format);
+            let galley = inside.layout_job(chip);
             let chip_rect = Rect::from_min_max(
                 egui::pos2(card.left() + CARD_PADDING, chip_top),
                 egui::pos2(
@@ -347,25 +348,35 @@ fn current_step(steps: &[Step], time: f64) -> usize {
     steps.len().saturating_sub(1)
 }
 
-fn summary(step: &Step, scene: &Scene, language: Language) -> String {
+fn summary(
+    job: &mut LayoutJob,
+    step: &Step,
+    scene: &Scene,
+    language: Language,
+    format: &TextFormat,
+) {
     if step.animations.is_empty() {
-        return language.pause().to_string();
+        job.append(language.pause(), 0.0, format.clone());
+        return;
     }
-    let mut parts = Vec::new();
-    for animation in &step.animations {
-        parts.push(format!(
+    for (index, animation) in step.animations.iter().enumerate() {
+        if index > 0 {
+            job.append(", ", 0.0, format.clone());
+        }
+        append_target_name(job, animation, scene, format);
+        let detail = format!(
             "{} → {}",
-            target(animation, scene, language),
+            property_text(animation, language),
             language.value(&animation.to)
-        ));
+        );
+        job.append(&detail, 0.0, format.clone());
     }
-    parts.join(", ")
 }
 
-fn chip_text(animation: &Animation, scene: &Scene, language: Language) -> String {
+fn chip_detail(animation: &Animation, language: Language) -> String {
     let mut text = format!(
         "{} → {} · {} s",
-        target(animation, scene, language),
+        property_text(animation, language),
         language.value(&animation.to),
         language.number(animation.effective_duration())
     );
@@ -380,14 +391,22 @@ fn chip_text(animation: &Animation, scene: &Scene, language: Language) -> String
     text
 }
 
-fn target(animation: &Animation, scene: &Scene, language: Language) -> String {
+fn append_target_name(
+    job: &mut LayoutJob,
+    animation: &Animation,
+    scene: &Scene,
+    format: &TextFormat,
+) {
     let name = scene
         .get(animation.object)
         .map_or("?", |object| object.name.as_str());
-    match language.property(animation.property) {
-        Some(property) => format!("{name} · {property}"),
-        None => name.to_string(),
-    }
+    append_name(job, name, format);
+}
+
+fn property_text(animation: &Animation, language: Language) -> String {
+    language
+        .property(animation.property)
+        .map_or(String::new(), |property| format!(" · {property}"))
 }
 
 fn draw_ruler(

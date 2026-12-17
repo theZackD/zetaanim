@@ -129,3 +129,17 @@ fn a_change_that_changes_nothing_sends_no_command() {
         None
     );
 }
+
+#[test]
+fn a_selection_draws_something_unless_it_holds_only_hidden_objects() {
+    let (mut scene, a, _, _) = scene_with_points_and_segment();
+    let n = scene.add(object(
+        Construction::Number {
+            value: Expr::Constant(Value::Real(1.0)),
+        },
+        ObjectStyle::default(),
+    ));
+    assert!(!draws(&scene, &BTreeSet::from([n])));
+    assert!(draws(&scene, &BTreeSet::from([n, a])));
+    assert!(!draws(&scene, &BTreeSet::new()));
+}

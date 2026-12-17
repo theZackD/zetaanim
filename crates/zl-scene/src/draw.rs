@@ -1,9 +1,10 @@
-use glam::{DVec2, DVec3};
+use glam::DVec2;
 use kurbo::{BezPath, Circle, Line, Rect, Shape};
 use zl_primitives::{COORDINATE_LIMIT, Color, Dash, MITER_LIMIT, Primitive, Stroke, Style};
 
 use crate::{
-    Camera, Canvas, Construction, EvalContext, LineStyle, Object, ObjectStyle, ObjectValue, Value,
+    Camera, Canvas, Construction, CurveShape, EvalContext, LineStyle, Object, ObjectStyle,
+    ObjectValue,
 };
 
 const TOLERANCE: f64 = 0.1;
@@ -19,32 +20,42 @@ struct Sample {
     point: Option<DVec2>,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Traced {
+    pub t: f64,
+    pub pixel: DVec2,
+}
+
 struct Sampler<'a> {
-    construction: &'a Construction,
+    curve: &'a CurveShape,
     ctx: &'a mut EvalContext,
     camera: &'a Camera,
     canvas: &'a Canvas,
     margin: f64,
-    pieces: Vec<Vec<DVec2>>,
-    current: Vec<DVec2>,
+    pieces: Vec<Vec<Traced>>,
+    current: Vec<Traced>,
 }
 
 impl Sampler<'_> {
     fn sample(&mut self, t: f64) -> Sample {
-        let point = sample_point(self.construction, self.ctx, t)
+        let point = self
+            .curve
+            .point(self.ctx, t)
             .and_then(|p| self.camera.to_canvas(p, self.canvas));
         Sample { t, point }
     }
 
-    fn emit(&mut self, point: Option<DVec2>) {
-        match point {
-            Some(p) => self.current.push(p),
-            None => {
-                let piece = std::mem::take(&mut self.current);
-                if piece.len() >= 2 {
-                    self.pieces.push(piece);
-                }
-            }
+    fn emit(&mut self, sample: Sample) {
+        match sample.point {
+            Some(pixel) => self.current.push(Traced { t: sample.t, pixel }),
+            None => self.lift(),
+        }
+    }
+
+    fn lift(&mut self) {
+        let piece = std::mem::take(&mut self.current);
+        if piece.len() >= 2 {
+            self.pieces.push(piece);
         }
     }
 
@@ -58,14 +69,14 @@ impl Sampler<'_> {
 
     fn refine(&mut self, a: Sample, m: Sample, b: Sample, depth: u32) {
         if depth >= EDGE_DEPTH || m.t == a.t || m.t == b.t {
-            self.emit(m.point);
-            self.emit(b.point);
+            self.emit(m);
+            self.emit(b);
             return;
         }
         if let (Some(pa), Some(pm), Some(pb)) = (a.point, m.point, b.point)
             && self.off_screen(pa, pm, pb)
         {
-            self.emit(b.point);
+            self.emit(b);
             return;
         }
         let q1 = self.sample((a.t + m.t) / 2.0);
@@ -77,7 +88,7 @@ impl Sampler<'_> {
             && q1.point.is_none()
             && q3.point.is_none()
         {
-            self.emit(None);
+            self.lift();
             return;
         }
 
@@ -89,15 +100,15 @@ impl Sampler<'_> {
                 && distance_to_segment(pq3, pa, pb) <= TOLERANCE
                 && !is_jump(pa, pq1, pm, pq3, pb)
             {
-                self.emit(b.point);
+                self.emit(b);
                 return;
             } else if depth >= MAX_DEPTH {
                 if is_jump(pa, pq1, pm, pq3, pb) {
-                    self.emit(None);
+                    self.lift();
                 } else {
-                    self.emit(m.point);
+                    self.emit(m);
                 }
-                self.emit(b.point);
+                self.emit(b);
                 return;
             }
         }
@@ -192,7 +203,7 @@ pub(crate) fn object_primitive(
             let e = camera.to_canvas(*end, canvas)?;
             let stroke = stroke(style, color)?;
             let (enter, exit) =
-                clip_segment(s, e, visible_area(canvas, MITER_LIMIT * stroke.width / 2.0))?;
+                clip_segment(s, e, visible_area(canvas, stroke_margin(stroke.width)))?;
             let (s, e) = (s.lerp(e, enter), s.lerp(e, exit));
             let path = Line::new((s.x, s.y), (e.x, e.y)).to_path(TOLERANCE);
             Some(Primitive::Path {
@@ -220,19 +231,14 @@ pub(crate) fn object_primitive(
             })
         }
 
-        ObjectValue::Curve { from, to } => {
+        ObjectValue::Curve(curve) => {
             let stroke = stroke(style, color)?;
-            let margin = MITER_LIMIT * stroke.width / 2.0;
-            let sampled = sample_pieces(
-                &object.construction,
-                *from,
-                *to,
-                camera,
+            let margin = stroke_margin(stroke.width);
+            let pieces = drawn_pieces(
+                &sample_pieces(curve, camera, canvas, ctx, margin),
                 canvas,
-                ctx,
                 margin,
             );
-            let pieces = clip_pieces(&sampled, visible_area(canvas, margin));
             if pieces.is_empty() {
                 return None;
             }
@@ -254,46 +260,16 @@ pub(crate) fn object_primitive(
     }
 }
 
-fn sample_point(construction: &Construction, ctx: &mut EvalContext, t: f64) -> Option<DVec3> {
-    match construction {
-        Construction::Graph {
-            variable,
-            expression,
-            ..
-        } => {
-            ctx.variables.push((variable.clone(), Value::Real(t)));
-            let y = expression.evaluate(ctx);
-            ctx.variables.pop();
-            Some(DVec3::new(t, y?.as_real()?, 0.0))
-        }
-        Construction::Curve {
-            variable, position, ..
-        } => {
-            ctx.variables.push((variable.clone(), Value::Real(t)));
-            let p = position.evaluate(ctx);
-            ctx.variables.pop();
-            p?.as_vector()
-        }
-        Construction::Circle { .. }
-        | Construction::Number { .. }
-        | Construction::Point { .. }
-        | Construction::PointOn { .. }
-        | Construction::Segment { .. }
-        | Construction::Camera { .. } => None,
-    }
-}
-
-fn sample_pieces(
-    construction: &Construction,
-    from: f64,
-    to: f64,
+pub(crate) fn sample_pieces(
+    curve: &CurveShape,
     camera: &Camera,
     canvas: &Canvas,
     ctx: &mut EvalContext,
     margin: f64,
-) -> Vec<Vec<DVec2>> {
+) -> Vec<Vec<Traced>> {
+    let (from, to) = (curve.from, curve.to);
     let mut sampler = Sampler {
-        construction,
+        curve,
         ctx,
         camera,
         canvas,
@@ -302,7 +278,7 @@ fn sample_pieces(
         current: Vec::new(),
     };
     let mut a = sampler.sample(from);
-    sampler.emit(a.point);
+    sampler.emit(a);
 
     for i in 1..=GRID {
         let b = sampler.sample(grid_parameter(from, to, i));
@@ -311,7 +287,7 @@ fn sample_pieces(
         sampler.refine(a, m, b, 0);
         a = b;
     }
-    sampler.emit(None);
+    sampler.lift();
     sampler.pieces
 }
 
@@ -348,7 +324,7 @@ fn is_jump(a: DVec2, q1: DVec2, m: DVec2, q3: DVec2, b: DVec2) -> bool {
     half > 2.0 * TOLERANCE && quarter >= JUMP_RATIO * half
 }
 
-fn visible_area(canvas: &Canvas, margin: f64) -> Rect {
+pub(crate) fn visible_area(canvas: &Canvas, margin: f64) -> Rect {
     Rect::new(
         -margin,
         -margin,
@@ -383,6 +359,22 @@ pub(crate) fn clip_segment(p: DVec2, q: DVec2, area: Rect) -> Option<(f64, f64)>
         true => Some((enter, exit)),
         false => None,
     }
+}
+
+pub(crate) fn stroke_margin(width: f64) -> f64 {
+    MITER_LIMIT * width / 2.0
+}
+
+pub(crate) fn drawn_pieces(
+    traced: &[Vec<Traced>],
+    canvas: &Canvas,
+    margin: f64,
+) -> Vec<Vec<DVec2>> {
+    let pixels: Vec<Vec<DVec2>> = traced
+        .iter()
+        .map(|piece| piece.iter().map(|vertex| vertex.pixel).collect())
+        .collect();
+    clip_pieces(&pixels, visible_area(canvas, margin))
 }
 
 fn clip_pieces(pieces: &[Vec<DVec2>], area: Rect) -> Vec<Vec<DVec2>> {

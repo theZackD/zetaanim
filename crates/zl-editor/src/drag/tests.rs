@@ -183,6 +183,33 @@ fn a_point_on_a_circle_keeps_turning_past_pi() {
 }
 
 #[test]
+fn a_point_on_a_graph_slides_along_it() {
+    let mut scene = Scene::new();
+    let x = || Expr::Variable("x".to_string());
+    let g = scene.add(object(Construction::Graph {
+        variable: "x".to_string(),
+        expression: Expr::Binary {
+            op: zl_scene::BinaryOp::Mul,
+            left: Box::new(x()),
+            right: Box::new(x()),
+        },
+        from: real(-2.0),
+        to: real(2.0),
+    }));
+    let p = scene.add(point_on(g, real(0.5)));
+    let evaluated = scene.evaluate(0.0);
+    let pointer = DVec2::new(960.0 + 135.0, 540.0 - 135.0);
+    let moved = command(&scene, &evaluated, drag(p, Kind::Along), pointer, 1.0);
+    assert_eq!(
+        construction_of(moved),
+        Construction::PointOn {
+            object: g,
+            parameter: real(1.0)
+        }
+    );
+}
+
+#[test]
 fn a_point_whose_parameter_is_a_number_changes_the_number() {
     let mut scene = Scene::new();
     let alpha = scene.add(object(Construction::Number { value: real(0.0) }));

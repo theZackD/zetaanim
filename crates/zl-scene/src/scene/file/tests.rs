@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    Animation, BinaryOp, BuiltInFn, Callee, CanvasFormat, Expr, LineStyle, Property, Step, UnaryOp,
-    Value,
+    Animation, BinaryOp, BuiltInFn, Callee, CanvasFormat, Expr, LineStyle, MathConstant, Property,
+    Step, UnaryOp, Value,
 };
 use glam::DVec3;
 use num_complex::Complex;
@@ -330,6 +330,22 @@ fn part_of(path: &Path) -> PathBuf {
 #[test]
 fn round_trip_gives_back_the_same_scene() {
     let scene = rich_scene();
+    let text = scene.to_zl().unwrap();
+    assert_eq!(Scene::from_zl(&text).unwrap(), scene);
+}
+
+#[test]
+fn math_constants_and_coordinate_functions_survive_a_round_trip() {
+    let mut scene = Scene::new();
+    let p = scene.add(number("p", Expr::MathConstant(MathConstant::Pi)));
+    scene.add(number(
+        "q",
+        Expr::Binary {
+            op: BinaryOp::Add,
+            left: Box::new(call(BuiltInFn::X, reference(p, Property::Value))),
+            right: Box::new(Expr::MathConstant(MathConstant::I)),
+        },
+    ));
     let text = scene.to_zl().unwrap();
     assert_eq!(Scene::from_zl(&text).unwrap(), scene);
 }

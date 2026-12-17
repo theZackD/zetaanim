@@ -68,6 +68,10 @@ impl Viewport {
         let evaluated = self.evaluated.as_ref()?;
         (evaluated.time == time && evaluated.revision == revision).then_some(&evaluated.scene)
     }
+
+    pub fn evaluated(&mut self, history: &History, time: f64) -> &EvaluatedScene {
+        refresh(&mut self.evaluated, history, time)
+    }
 }
 
 fn refresh<'a>(

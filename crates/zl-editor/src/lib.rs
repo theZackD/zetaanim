@@ -10,10 +10,13 @@ mod alert;
 mod creation;
 mod document;
 mod drag;
+mod fields;
 mod file_menu;
+mod formula;
 mod language;
 #[cfg(target_os = "macos")]
 mod macos;
+mod names;
 mod overlay;
 mod panels;
 mod playback;
@@ -44,6 +47,8 @@ struct Panels {
     toolbar_style: theme::ToolbarStyle,
     viewport_style: theme::ViewportStyle,
     inspector_style: theme::InspectorStyle,
+    scene_style: theme::SceneStyle,
+    scene_tree: panels::scene::Tree,
 }
 
 impl eframe::App for EditorApp {
@@ -58,7 +63,7 @@ impl eframe::App for EditorApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
         if let Some(action) = file_menu::shortcut(&ctx) {
-            file_menu::run(action, &mut self.panels.document, self.panels.language);
+            self.panels.file(action);
         }
         match tools::shortcut(&ctx) {
             Some(tools::Request::Choose(tool)) => self.panels.choose(tool),
@@ -120,9 +125,7 @@ impl eframe::App for EditorApp {
             &mut self.panels.language,
         );
         match action {
-            Some(top_bar::Action::File(chosen)) => {
-                file_menu::run(chosen, document, self.panels.language)
-            }
+            Some(top_bar::Action::File(chosen)) => self.panels.file(chosen),
             Some(top_bar::Action::Undo) => document.undo(),
             Some(top_bar::Action::Redo) => document.redo(),
             None => {}
@@ -136,12 +139,23 @@ impl eframe::App for EditorApp {
         self.panels.toolbar_style = self.theme.toolbar_style();
         self.panels.viewport_style = self.theme.viewport_style();
         self.panels.inspector_style = self.theme.inspector_style();
+        self.panels.scene_style = self.theme.scene_style();
+        let selection = self.panels.document.selection().clone();
+        let revision = self.panels.document.history.revision();
+        let hovered = self.panels.scene_tree.hovered();
         DockArea::new(&mut self.dock)
             .style(style)
             .show_leaf_collapse_buttons(false)
             .show_close_buttons(false)
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut self.panels);
+        let document = &self.panels.document;
+        if *document.selection() != selection
+            || document.history.revision() != revision
+            || self.panels.scene_tree.hovered() != hovered
+        {
+            ctx.request_repaint();
+        }
         if !ctx.input(|i| i.pointer.any_down()) {
             self.panels.document.history.close_merge();
         }
@@ -185,6 +199,8 @@ impl EditorApp {
             toolbar_style: theme.toolbar_style(),
             viewport_style: theme.viewport_style(),
             inspector_style: theme.inspector_style(),
+            scene_style: theme.scene_style(),
+            scene_tree: panels::scene::Tree::default(),
         };
         EditorApp {
             dock,
@@ -205,9 +221,21 @@ impl Panels {
         }
     }
 
+    fn file(&mut self, action: file_menu::FileAction) {
+        if matches!(
+            action,
+            file_menu::FileAction::New | file_menu::FileAction::Open
+        ) {
+            self.scene_tree.cancel_renaming();
+        }
+        file_menu::run(action, &mut self.document, self.language);
+    }
+
     fn escape(&mut self) {
-        if !self.document.cancel_construction()
+        if !self.scene_tree.cancel_renaming()
+            && !self.document.cancel_construction()
             && !drag::cancel(&mut self.document)
+            && !self.scene_tree.cancel_drag()
             && self.document.take_marquee().is_none()
             && !self.document.clear_selection()
         {
@@ -240,7 +268,13 @@ impl egui_dock::TabViewer for Panels {
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Panel) {
         match tab {
-            Panel::Scene => panels::scene::show(ui, self.language),
+            Panel::Scene => panels::scene::show(
+                ui,
+                &mut self.document,
+                &mut self.scene_tree,
+                self.language,
+                &self.scene_style,
+            ),
             Panel::Viewport => {
                 if let Some(tool) =
                     tools::toolbar(ui, self.tool, self.language, &self.toolbar_style)
@@ -257,14 +291,23 @@ impl egui_dock::TabViewer for Panels {
                 );
                 if let Some(view) = view {
                     selection::show(ui, document, &view, &self.viewport_style);
+                    if let Some(id) = self.scene_tree.hovered() {
+                        selection::show_hovered(ui, document, &view, &self.viewport_style, id);
+                    }
                     match self.tool {
-                        tools::Tool::Select => selection::interact(
-                            ui,
-                            document,
-                            &view,
-                            &self.viewport_style,
-                            self.language,
-                        ),
+                        tools::Tool::Select => {
+                            let rename = selection::interact(
+                                ui,
+                                document,
+                                &view,
+                                &self.viewport_style,
+                                self.language,
+                            );
+                            if let Some(id) = rename {
+                                self.scene_tree.rename(document.history.scene(), id);
+                                ui.ctx().request_repaint();
+                            }
+                        }
                         tools::Tool::Point
                         | tools::Tool::Segment
                         | tools::Tool::Circle
@@ -314,14 +357,19 @@ impl egui_dock::TabViewer for Panels {
                 style.tab_body.bg_fill = self.viewport_style.background;
                 Some(style)
             }
-            Panel::Scene | Panel::Inspector | Panel::Timeline => None,
+            Panel::Scene => {
+                let mut style = global_style.clone();
+                style.tab_body.inner_margin = egui::Margin::ZERO;
+                Some(style)
+            }
+            Panel::Inspector | Panel::Timeline => None,
         }
     }
 
     fn scroll_bars(&self, tab: &Panel) -> [bool; 2] {
         match tab {
-            Panel::Viewport | Panel::Timeline => [false, false],
-            Panel::Scene | Panel::Inspector => [true, true],
+            Panel::Viewport | Panel::Timeline | Panel::Scene => [false, false],
+            Panel::Inspector => [true, true],
         }
     }
 }

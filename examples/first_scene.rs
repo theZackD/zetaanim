@@ -23,7 +23,7 @@ fn main() -> io::Result<()> {
         ObjectStyle::default(),
     ));
     scene.add(object(
-        "circle of diameter [AB]",
+        "Gamma",
         Construction::Circle {
             center: position(m),
             radius: call(BuiltInFn::Norm, vec![sub(position(b), position(m))]),
